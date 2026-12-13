@@ -1,0 +1,38 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ / Android Studio
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+
+# Android / Gradle
+.gradle/
+**/.gradle/
+.kotlin/
+**/local.properties
+**/captures/
+.externalNativeBuild/
+.cxx/
+**/app/build/
+
+# Leftover native project backup
+_old_native/
