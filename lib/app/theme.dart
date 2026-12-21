@@ -1,12 +1,19 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppColors {
   AppColors._();
-  static const black = Color(0xFF111111);
-  static const darkGrey = Color(0xFF2B2B2B);
-  static const midGrey = Color(0xFF757575);
-  static const lightGrey = Color(0xFFE0E0E0);
-  static const surface = Color(0xFFF5F5F5);
+  static const navy = Color(0xFF153544);
+  static const navyDark = Color(0xFF102B3C);
+  static const teal = Color(0xFF1D8F7D);
+  static const sandPattern = Color(0xFFE7DFD5);
+  static const border = Color(0xFFE4E6EB);
+
+  static const black = Color(0xFF102B3C);
+  static const darkGrey = Color(0xFF153544);
+  static const midGrey = Color(0xFF6B7682);
+  static const hintGrey = Color(0xFF8C96A3);
+  static const lightGrey = Color(0xFFE4E6EB);
+  static const surface = Color(0xFFF7F9FB);
   static const white = Color(0xFFFFFFFF);
 }
 
@@ -24,26 +31,27 @@ class Sp {
 class AppTheme {
   AppTheme._();
 
-  static const double radius = 16;
+  static const double radius = 14;
 
   static ThemeData get light {
     const scheme = ColorScheme.light(
-      primary: AppColors.darkGrey,
+      primary: AppColors.navy,
       onPrimary: AppColors.white,
-      secondary: AppColors.midGrey,
+      secondary: AppColors.teal,
       onSecondary: AppColors.white,
       surface: AppColors.white,
-      onSurface: AppColors.black,
-      outline: AppColors.lightGrey,
-      error: AppColors.black,
+      onSurface: AppColors.navyDark,
+      outline: AppColors.border,
+      error: Color(0xFFB3261E),
       onError: AppColors.white,
     );
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
     );
-    OutlineInputBorder border(Color c) => OutlineInputBorder(
+    OutlineInputBorder border(Color c, {double width = 1.1}) =>
+        OutlineInputBorder(
           borderRadius: BorderRadius.circular(radius),
-          borderSide: BorderSide(color: c),
+          borderSide: BorderSide(color: c, width: width),
         );
 
     return ThemeData(
@@ -52,7 +60,7 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.surface,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.black,
+        foregroundColor: AppColors.navyDark,
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
@@ -62,40 +70,49 @@ class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
-          side: const BorderSide(color: AppColors.lightGrey),
+          side: const BorderSide(color: AppColors.border),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.darkGrey,
+          backgroundColor: AppColors.navy,
           foregroundColor: AppColors.white,
           disabledBackgroundColor: AppColors.lightGrey,
           disabledForegroundColor: AppColors.midGrey,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size.fromHeight(54),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           shape: shape,
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.1,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.white,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: Sp.lg, vertical: Sp.lg),
-        hintStyle: const TextStyle(color: AppColors.midGrey),
-        border: border(AppColors.lightGrey),
-        enabledBorder: border(AppColors.lightGrey),
-        focusedBorder: border(AppColors.darkGrey),
+            const EdgeInsets.symmetric(horizontal: Sp.lg, vertical: 16),
+        hintStyle: const TextStyle(
+          color: AppColors.hintGrey,
+          fontSize: 15,
+          fontWeight: FontWeight.w400,
+        ),
+        border: border(AppColors.border),
+        enabledBorder: border(AppColors.border),
+        focusedBorder: border(AppColors.navy, width: 1.5),
       ),
-      chipTheme: ChipThemeData(
+      chipTheme: const ChipThemeData(
         backgroundColor: AppColors.white,
-        selectedColor: AppColors.darkGrey,
-        side: const BorderSide(color: AppColors.lightGrey),
-        labelStyle: const TextStyle(color: AppColors.black),
-        secondaryLabelStyle: const TextStyle(color: AppColors.white),
+        selectedColor: AppColors.navy,
+        side: BorderSide(color: AppColors.border),
+        labelStyle: TextStyle(color: AppColors.navyDark),
+        secondaryLabelStyle: TextStyle(color: AppColors.white),
         checkmarkColor: AppColors.white,
-        shape: const StadiumBorder(),
+        shape: StadiumBorder(),
       ),
-      dividerColor: AppColors.lightGrey,
+      dividerColor: AppColors.border,
     );
   }
 }

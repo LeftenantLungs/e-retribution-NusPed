@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../app/theme.dart';
-
-/// Full-width button with trailing arrow. Pass null onPressed to disable.
+/// Full-width navy button with centered label and right-aligned chevron.
+/// Pass null [onPressed] to disable.
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({super.key, required this.text, this.onPressed});
 
@@ -13,13 +12,18 @@ class PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return FilledButton(
       onPressed: onPressed,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(text),
-          const SizedBox(width: Sp.sm),
-          const Icon(Icons.arrow_forward, size: 20),
-        ],
+      child: SizedBox(
+        width: double.infinity,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Text(text),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Icon(Icons.chevron_right_rounded, size: 22),
+            ),
+          ],
+        ),
       ),
     );
   }
