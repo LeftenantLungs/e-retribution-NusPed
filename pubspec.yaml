@@ -1,7 +1,7 @@
 name: nusa_penida_eretribution
-description: Nusa Penida E-Retribution & Tourism (UI skeleton).
+description: Nusa Penida E-Retribution & Tourism — Official Mobile App.
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -10,7 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  flutter_svg: ^2.0.10+1
   go_router: ^14.0.0
+  google_fonts: ^6.2.1
 
 dev_dependencies:
   flutter_test:
@@ -21,3 +23,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/icons/
+    - assets/logos/

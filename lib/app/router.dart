@@ -5,8 +5,15 @@ import '../components/app_bottom_bar.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/auth/sign_in_screen.dart';
+import '../screens/book/book_pass_screen.dart';
+import '../screens/book/checkout_screen.dart';
+import '../screens/book/payment_confirmed_screen.dart';
+import '../screens/book/visitor_details_screen.dart';
+import '../screens/explore/destination_detail_screen.dart';
 import '../screens/explore/explore_screen.dart';
 import '../screens/home/home_screen.dart';
+import '../screens/officer/officer_activity_screen.dart';
+import '../screens/officer/officer_scanner_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/tickets/tickets_screen.dart';
 
@@ -16,37 +23,111 @@ final GoRouter appRouter = GoRouter(
   navigatorKey: _rootKey,
   initialLocation: '/signin',
   routes: [
+    // Auth Flow (Screens 01–03)
     GoRoute(path: '/signin', builder: (_, __) => const SignInScreen()),
     GoRoute(path: '/register', builder: (_, __) => const RegisterScreen()),
     GoRoute(path: '/forgot', builder: (_, __) => const ForgotPasswordScreen()),
+
+    // Tourist 5-Tab Shell (Home · Explore · Book · Tickets · Profile — No Crowd)
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => Scaffold(
         body: shell,
-        bottomNavigationBar: AppBottomBar(
+        bottomNavigationBar: TouristBottomNav(
           currentIndex: shell.currentIndex,
           onTap: (i) =>
               shell.goBranch(i, initialLocation: i == shell.currentIndex),
         ),
       ),
       branches: [
-        StatefulShellBranch(routes: [
-          GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
-        ]),
-        StatefulShellBranch(routes: [
-          GoRoute(path: '/explore', builder: (_, __) => const ExploreScreen()),
-        ]),
-        StatefulShellBranch(routes: [
-          GoRoute(
-            path: '/tickets',
-            builder: (_, __) => const TicketsScreen(),
-          ),
-        ]),
-        StatefulShellBranch(routes: [
-          GoRoute(
-            path: '/profile',
-            builder: (_, __) => const ProfileScreen(),
-          ),
-        ]),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/explore',
+              builder: (_, __) => const ExploreScreen(),
+              routes: [
+                GoRoute(
+                  path: ':id',
+                  builder: (_, state) => DestinationDetailScreen(
+                    placeId: state.pathParameters['id'] ?? 'kelingking',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/book',
+              builder: (_, __) => const BookPassScreen(),
+              routes: [
+                GoRoute(
+                  path: 'details',
+                  builder: (_, __) => const VisitorDetailsScreen(),
+                ),
+                GoRoute(
+                  path: 'checkout',
+                  builder: (_, __) => const CheckoutScreen(),
+                ),
+                GoRoute(
+                  path: 'confirmed',
+                  builder: (_, __) => const PaymentConfirmedScreen(),
+                ),
+              ],
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/tickets',
+              builder: (_, __) => const TicketsScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/profile',
+              builder: (_, __) => const ProfileScreen(),
+            ),
+          ],
+        ),
+      ],
+    ),
+
+    // Field Officer 2-Tab Shell (Scanner · Scan Activity — Screens 13–18)
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, shell) => Scaffold(
+        body: shell,
+        bottomNavigationBar: OfficerBottomNav(
+          currentIndex: shell.currentIndex,
+          onTap: (i) =>
+              shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        ),
+      ),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/officer/scanner',
+              builder: (_, __) => const OfficerScannerScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/officer/activity',
+              builder: (_, __) => const OfficerActivityScreen(),
+            ),
+          ],
+        ),
       ],
     ),
   ],

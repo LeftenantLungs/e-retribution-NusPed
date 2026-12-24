@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../components/app_icon.dart';
 import '../../components/primary_button.dart';
-import '../../components/section_card.dart';
+import '../../data/app_state.dart';
 import '../../data/tickets.dart';
 
+/// Screens 10 (My Digital Ticket — UC-08) & 11 (Transaction History — UC-09).
 class TicketsScreen extends StatefulWidget {
   const TicketsScreen({super.key});
 
@@ -15,469 +18,658 @@ class TicketsScreen extends StatefulWidget {
 }
 
 class _TicketsScreenState extends State<TicketsScreen> {
-  int _selectedTab = 0;
-  final Set<String> _savedIds = {};
+  int _tabIndex = 0; // 0 = Active (Screen 10), 1 = History (Screen 11)
+  String _expandedHistoryId = 'NP-261112-0318';
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final state = AppState.instance;
 
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(Sp.lg),
-        children: [
-          Text(
-            S.ticketsTitle,
-            style: t.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: AppColors.black,
-            ),
-          ),
-          const SizedBox(height: Sp.xs),
-          Text(
-            S.ticketsSubtitle,
-            style: t.bodyMedium?.copyWith(color: AppColors.midGrey),
-          ),
-          const SizedBox(height: Sp.lg),
-          _TicketsTabBar(
-            selectedIndex: _selectedTab,
-            activeCount: activeTickets.length,
-            onChanged: (i) => setState(() => _selectedTab = i),
-          ),
-          const SizedBox(height: Sp.lg),
-          if (_selectedTab == 0) ...[
-            if (activeTickets.isEmpty)
-              _EmptyActiveState(onBookVisit: () => context.go('/home'))
-            else
-              for (final ticket in activeTickets) ...[
-                _ActiveTicketCard(ticket: ticket),
-                const SizedBox(height: Sp.md),
-                _OfflineSaveButton(
-                  saved: _savedIds.contains(ticket.id),
-                  onPressed: () => setState(() {
-                    if (_savedIds.contains(ticket.id)) {
-                      _savedIds.remove(ticket.id);
-                    } else {
-                      _savedIds.add(ticket.id);
-                    }
-                  }),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          final active = state.activeTickets;
+          final past = state.pastTickets;
+
+          return Scaffold(
+            backgroundColor: AppColors.inkAbyss,
+            body: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.0, 0.5, 1.0],
+                  colors: [
+                    AppColors.inkAbyss,
+                    AppColors.inkMid,
+                    AppColors.inkDeep,
+                  ],
                 ),
-                const SizedBox(height: Sp.lg),
-              ],
-          ] else ...[
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  S.transactionHistory,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
-                    color: AppColors.midGrey,
-                  ),
-                ),
-                Text(
-                  '2026',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.midGrey,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: Sp.md),
-            for (final ticket in pastTickets) ...[
-              _PastTicketCard(
-                ticket: ticket,
-                onTap: () => _showTicketDetails(context, ticket),
               ),
-              const SizedBox(height: Sp.md),
-            ],
-            const SizedBox(height: Sp.sm),
-            _SupportCard(),
-          ],
-        ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(Sp.xl, 10, Sp.xl, 18),
+                      child: Column(
+                        children: [
+                          const BrandCenterWordmark(),
+                          const SizedBox(height: 14),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _tabIndex == 0 ? 'My Ticket' : 'My Tickets',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.display(
+                                    24,
+                                    color: AppColors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              // Dark Segmented Toggle (Active | History)
+                              Container(
+                                height: 32,
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.harborSlate,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                      color: AppColors.harborBorder),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _DarkSegPill(
+                                      label: 'Active (${active.length})',
+                                      selected: _tabIndex == 0,
+                                      onTap: () =>
+                                          setState(() => _tabIndex = 0),
+                                    ),
+                                    _DarkSegPill(
+                                      label: 'History',
+                                      selected: _tabIndex == 1,
+                                      onTap: () =>
+                                          setState(() => _tabIndex = 1),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: _tabIndex == 0
+                        ? _buildActiveTicketTab(context, active, state)
+                        : _buildHistoryTab(context, past),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  void _showTicketDetails(BuildContext context, Ticket ticket) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.vertical(top: Radius.circular(AppTheme.radius)),
-      ),
-      builder: (_) => SafeArea(
+  // Screen 10 · Perforated Digital Ticket Pass
+  Widget _buildActiveTicketTab(
+    BuildContext context,
+    List<RetributionTicket> active,
+    AppState state,
+  ) {
+    if (active.isEmpty) {
+      return Center(
         child: Padding(
           padding: const EdgeInsets.all(Sp.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    S.ticketDetailsTitle,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.black,
-                    ),
-                  ),
-                  _StatusChip(status: ticket.status),
-                ],
+              Text(
+                'No active island pass',
+                style: AppText.display(18, color: AppColors.white),
               ),
-              const SizedBox(height: Sp.lg),
-              _DetailRow(label: 'Ticket ID', value: ticket.id),
-              _DetailRow(label: 'Visit date', value: ticket.visitDate),
-              _DetailRow(label: 'Category', value: ticket.category),
-              _DetailRow(label: 'Visitors', value: ticket.breakdownLabel),
-              _DetailRow(label: 'Total', value: ticket.formattedAmount),
+              const SizedBox(height: 8),
+              Text(
+                'Book your official Nusa Penida pass to get your digital QR ticket.',
+                textAlign: TextAlign.center,
+                style: AppText.body(13, color: AppColors.heroMuted),
+              ),
+              const SizedBox(height: 20),
+              PrimaryButton(
+                text: 'Book Island Pass',
+                onPressed: () => context.go('/book'),
+              ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
+      );
+    }
 
-class _TicketsTabBar extends StatelessWidget {
-  const _TicketsTabBar({
-    required this.selectedIndex,
-    required this.activeCount,
-    required this.onChanged,
-  });
+    final ticket = active.first;
 
-  final int selectedIndex;
-  final int activeCount;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final labels = [
-      '${S.tabActivePrefix} ($activeCount)',
-      S.tabPastTransactions,
-    ];
-    return Container(
-      padding: const EdgeInsets.all(Sp.xs),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-        border: Border.all(color: AppColors.lightGrey),
-      ),
-      child: Row(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(Sp.xl, 4, Sp.xl, Sp.xl),
+      child: Column(
         children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: GestureDetector(
-                onTap: () => onChanged(i),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: Sp.md),
-                  decoration: BoxDecoration(
-                    color: selectedIndex == i
-                        ? AppColors.darkGrey
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(Sp.md),
-                  ),
-                  child: Text(
-                    labels[i],
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: selectedIndex == i
-                          ? AppColors.white
-                          : AppColors.midGrey,
+          // Perforated Boarding Pass Card
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 32,
+                  offset: const Offset(0, 14),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Top Kelingking Photo Header
+                  SizedBox(
+                    height: 168,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          'assets/images/kelingking_beach.jpg',
+                          fit: BoxFit.cover,
+                        ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0x590B1A22),
+                                Color(0xEB0B1A22),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 16,
+                          right: 16,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppColors.validBg,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'VALID',
+                              style: AppText.body(
+                                10,
+                                color: AppColors.valid,
+                                weight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 20,
+                          right: 20,
+                          bottom: 16,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Nusa Penida Island Pass',
+                                style: AppText.display(
+                                  20,
+                                  color: AppColors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${ticket.visitDateLabel}  ·  Official Entry',
+                                style: AppText.body(
+                                  12,
+                                  color: AppColors.heroTint,
+                                  weight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${ticket.leadVisitor}  ·  Dinas Pariwisata Klungkung',
+                                style: AppText.body(
+                                  11,
+                                  color: AppColors.heroAccent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
+
+                  // Perforated Dashed Divider + Semicircular Cutouts
+                  SizedBox(
+                    height: 28,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          child: CustomPaint(
+                            size: const Size(double.infinity, 2),
+                            painter: _DashedLinePainter(),
+                          ),
+                        ),
+                        Positioned(
+                          left: -12,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF102430),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: -12,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF102430),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // QR Code Matrix with Exact Figma Corner Scan Brackets
+                  Center(
+                    child: SizedBox(
+                      width: 188,
+                      height: 188,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SvgPicture.string(_kScanBracketsSvg,
+                              width: 188, height: 188),
+                          SvgPicture.string(_kQrMatrixSvg,
+                              width: 148, height: 148),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+                  Text(
+                    ticket.id,
+                    textAlign: TextAlign.center,
+                    style: AppText.display(
+                      16,
+                      color: AppColors.textPrimary,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Show this pass to the port officer upon arrival',
+                    textAlign: TextAlign.center,
+                    style: AppText.body(11, color: AppColors.textMuted),
+                  ),
+
+                  // 3-Column Metadata Strip
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      decoration: BoxDecoration(
+                        color: AppColors.alabaster,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          _MetaCol(
+                              label: 'Category', value: ticket.categoryLabel),
+                          _MetaCol(
+                              label: 'Visitors', value: ticket.compactVisitors),
+                          _MetaCol(
+                              label: 'Visit Date',
+                              value: ticket.shortDateLabel),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Save Ticket for Offline Use Pill Button (UC-08)
+          SecondaryPillButton(
+            text: ticket.savedOffline
+                ? 'Saved for Offline Use'
+                : 'Save Ticket for Offline Use',
+            leadingSvgIcon: ticket.savedOffline ? 'check' : 'download',
+            backgroundColor:
+                ticket.savedOffline ? AppColors.validBg : AppColors.mistNeutral,
+            foregroundColor:
+                ticket.savedOffline ? AppColors.valid : AppColors.marineSlate,
+            borderColor: null,
+            onPressed: () {
+              state.toggleOfflineSaved(ticket.id);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    !ticket.savedOffline
+                        ? 'Pass ${ticket.id} saved for offline port access.'
+                        : 'Removed offline copy of ${ticket.id}.',
+                  ),
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
   }
-}
 
-class _ActiveTicketCard extends StatelessWidget {
-  const _ActiveTicketCard({required this.ticket});
-
-  final Ticket ticket;
-
-  @override
-  Widget build(BuildContext context) {
-    return SectionCard(
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Expanded(
+  // Screen 11 · Transaction History with Expandable Read-Only Pass Details
+  Widget _buildHistoryTab(
+      BuildContext context, List<RetributionTicket> pastTickets) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusSheet),
+        ),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Sp.xl, 22, Sp.xl, Sp.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'TRANSACTION HISTORY · 2026',
+              style: AppText.body(
+                11,
+                color: AppColors.textMuted,
+                weight: FontWeight.w600,
+                letterSpacing: 0.9,
+              ),
+            ),
+            const SizedBox(height: 14),
+            for (final t in pastTickets) ...[
+              _HistoryCard(
+                ticket: t,
+                expanded: _expandedHistoryId == t.id,
+                onTap: () => setState(() {
+                  _expandedHistoryId = _expandedHistoryId == t.id ? '' : t.id;
+                }),
+              ),
+              const SizedBox(height: 12),
+            ],
+            const SizedBox(height: 6),
+            // Support Card
+            GestureDetector(
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Dinas Pariwisata Klungkung Support: +62 366 21244',
+                    ),
+                  ),
+                );
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                decoration: BoxDecoration(
+                  color: AppColors.alabaster,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      S.passBannerLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: AppColors.midGrey,
+                      'Need help with a payment or refund?',
+                      style: AppText.body(
+                        12,
+                        color: AppColors.textPrimary,
+                        weight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: Sp.xs),
+                    const SizedBox(height: 3),
                     Text(
-                      S.passBannerTitle,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.black,
+                      'Contact Dinas Pariwisata Klungkung Support →',
+                      style: AppText.body(
+                        11,
+                        color: AppColors.coastalAccent,
+                        weight: FontWeight.w500,
                       ),
                     ),
                   ],
                 ),
               ),
-              _StatusChip(status: ticket.status),
-            ],
-          ),
-          const SizedBox(height: Sp.lg),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    S.visitDateLabel,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.0,
-                      color: AppColors.midGrey,
-                    ),
-                  ),
-                  const SizedBox(height: Sp.xs),
-                  Text(
-                    ticket.visitDate,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.black,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                ticket.visitorsLabel,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.darkGrey,
-                ),
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: Sp.lg),
-            child: _DashedDivider(),
-          ),
-          Container(
-            width: 164,
-            height: 164,
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(AppTheme.radius),
-              border: Border.all(color: AppColors.darkGrey, width: 2),
             ),
-            child: const Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.qr_code_2, size: 88, color: AppColors.black),
-                SizedBox(height: Sp.xs),
-                Text(
-                  S.qrCodeLabel,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.midGrey,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: Sp.lg),
-          Text(
-            ticket.id,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.6,
-              color: AppColors.black,
-            ),
-          ),
-          const SizedBox(height: Sp.xs),
-          const Text(
-            S.showOfficerCaption,
-            style: TextStyle(fontSize: 12, color: AppColors.midGrey),
-          ),
-          const SizedBox(height: Sp.md),
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: Sp.md, vertical: Sp.xs + 2),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(Sp.xl),
-              border: Border.all(color: AppColors.lightGrey),
-            ),
-            child: Text(
-              '${ticket.holderName} · ${ticket.category} · ${ticket.breakdownLabel}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: AppColors.darkGrey,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OfflineSaveButton extends StatelessWidget {
-  const _OfflineSaveButton({required this.saved, required this.onPressed});
-
-  final bool saved;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        foregroundColor: AppColors.black,
-        backgroundColor: AppColors.white,
-        side: const BorderSide(color: AppColors.darkGrey),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radius),
+          ],
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (saved) ...[
-            const Icon(Icons.check, size: 20),
-            const SizedBox(width: Sp.sm),
-          ],
-          Text(
-            saved ? S.savedOfflineButton : S.saveOfflineButton,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
     );
   }
 }
 
-class _EmptyActiveState extends StatelessWidget {
-  const _EmptyActiveState({required this.onBookVisit});
+class _DarkSegPill extends StatelessWidget {
+  const _DarkSegPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final VoidCallback onBookVisit;
-
-  @override
-  Widget build(BuildContext context) {
-    return SectionCard(
-      child: Column(
-        children: [
-          const Icon(Icons.confirmation_number_outlined,
-              size: 48, color: AppColors.midGrey),
-          const SizedBox(height: Sp.md),
-          const Text(
-            S.noActiveTickets,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.black,
-            ),
-          ),
-          const SizedBox(height: Sp.lg),
-          PrimaryButton(text: S.bookVisitButton, onPressed: onBookVisit),
-        ],
-      ),
-    );
-  }
-}
-
-class _PastTicketCard extends StatelessWidget {
-  const _PastTicketCard({required this.ticket, required this.onTap});
-
-  final Ticket ticket;
+  final String label;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: SectionCard(
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.heroText : Colors.transparent,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Text(
+          label,
+          style: AppText.body(
+            11,
+            color: selected ? AppColors.marineSlate : AppColors.heroMuted,
+            weight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaCol extends StatelessWidget {
+  const _MetaCol({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: AppText.body(
+              11,
+              color: AppColors.textMuted,
+              weight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: AppText.display(16, color: AppColors.marineSlate),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({
+    required this.ticket,
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final RetributionTicket ticket;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRefunded = ticket.status == TicketStatus.refunded;
+    final badgeBg = isRefunded ? AppColors.warningBg : AppColors.mistNeutral;
+    final badgeFg = isRefunded ? AppColors.warning : AppColors.textSecondary;
+    final badgeText = isRefunded ? 'Refunded' : 'Used';
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+          border: Border.all(
+            color: expanded ? AppColors.borderStrong : AppColors.border,
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Icon(Icons.confirmation_number_outlined,
-                    size: 18, color: AppColors.darkGrey),
-                const SizedBox(width: Sp.sm),
-                Expanded(
+                Text(
+                  ticket.visitDateLabel,
+                  style: AppText.body(
+                    12,
+                    color: AppColors.textMuted,
+                    weight: FontWeight.w500,
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
                   child: Text(
-                    ticket.visitDate,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.black,
+                    badgeText,
+                    style: AppText.body(
+                      10,
+                      color: badgeFg,
+                      weight: FontWeight.w700,
                     ),
                   ),
                 ),
-                _StatusChip(status: ticket.status),
               ],
             ),
-            const SizedBox(height: Sp.xs),
+            const SizedBox(height: 4),
             Text(
               ticket.id,
-              style: const TextStyle(fontSize: 12, color: AppColors.midGrey),
+              style: AppText.display(15, color: AppColors.textPrimary),
             ),
-            const SizedBox(height: Sp.md),
+            const SizedBox(height: 6),
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Text(
-                    '${ticket.visitorsLabel} · ${ticket.category}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.darkGrey,
-                    ),
+                    ticket.visitorSummary,
+                    style: AppText.body(12, color: AppColors.textSecondary),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
-                  ticket.formattedAmount,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.black,
-                  ),
+                  formatIdr(ticket.totalPaid),
+                  style: AppText.display(14, color: AppColors.marineSlate),
                 ),
-                const SizedBox(width: Sp.xs),
-                const Icon(Icons.chevron_right,
-                    size: 18, color: AppColors.midGrey),
               ],
             ),
+            if (expanded) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.alabaster,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'READ-ONLY PASS DETAIL',
+                      style: AppText.body(
+                        9,
+                        color: AppColors.textMuted,
+                        weight: FontWeight.w600,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Checked in: ${ticket.checkedInAt ?? 'Toya Pakeh · 09:41 WITA'}',
+                      style: AppText.body(
+                        11,
+                        color: AppColors.textSlate,
+                        weight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Paid via ${ticket.paymentMethod} · ${ticket.verifiedBy ?? 'Officer Wayan'} verified',
+                      style: AppText.body(11, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -485,128 +677,44 @@ class _PastTicketCard extends StatelessWidget {
   }
 }
 
-class _SupportCard extends StatelessWidget {
+class _DashedLinePainter extends CustomPainter {
   @override
-  Widget build(BuildContext context) {
-    return SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            S.needPaymentHelp,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.black,
-            ),
-          ),
-          const SizedBox(height: Sp.xs),
-          TextButton(
-            onPressed: () {},
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text(
-              S.contactTourismSupport,
-              style: TextStyle(
-                color: AppColors.black,
-                fontWeight: FontWeight.w600,
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = AppColors.borderStrong
+      ..strokeWidth = 1.5;
+    double x = 0;
+    const dash = 6.0;
+    const gap = 5.0;
+    while (x < size.width) {
+      canvas.drawLine(Offset(x, 0), Offset(x + dash, 0), paint);
+      x += dash + gap;
+    }
   }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
-
-  final TicketStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    final isValid = status == TicketStatus.valid;
-    final isRefunded = status == TicketStatus.refunded;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Sp.md, vertical: Sp.xs),
-      decoration: BoxDecoration(
-        color: isValid
-            ? AppColors.darkGrey
-            : isRefunded
-                ? AppColors.white
-                : AppColors.lightGrey,
-        borderRadius: BorderRadius.circular(Sp.xl),
-        border: isRefunded ? Border.all(color: AppColors.darkGrey) : null,
-      ),
-      child: Text(
-        status.label.toUpperCase(),
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: isValid ? AppColors.white : AppColors.black,
-        ),
-      ),
-    );
-  }
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _DashedDivider extends StatelessWidget {
-  const _DashedDivider();
+const String _kScanBracketsSvg = '''
+<svg width="188" height="188" viewBox="0 0 188 188" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M4 26V12C4 7.58 7.58 4 12 4H26" stroke="#0F2D3D" stroke-width="3" stroke-linecap="round"/>
+  <path d="M162 4H176C180.42 4 184 7.58 184 12V26" stroke="#0F2D3D" stroke-width="3" stroke-linecap="round"/>
+  <path d="M4 162V176C4 180.42 7.58 184 12 184H26" stroke="#0F2D3D" stroke-width="3" stroke-linecap="round"/>
+  <path d="M162 184H176C180.42 184 184 180.42 184 176V162" stroke="#0F2D3D" stroke-width="3" stroke-linecap="round"/>
+</svg>
+''';
 
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (_, constraints) {
-        const dashWidth = 6.0;
-        const dashSpace = 4.0;
-        final count = (constraints.maxWidth / (dashWidth + dashSpace)).floor();
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(
-            count,
-            (_) => const SizedBox(
-              width: dashWidth,
-              height: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: AppColors.lightGrey),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Sp.md),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(color: AppColors.midGrey)),
-          Text(
-            value,
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-              color: AppColors.black,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+const String _kQrMatrixSvg = '''
+<svg width="148" height="148" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="7" height="7" rx="1" fill="#0F1D27"/><rect x="1.2" y="1.2" width="4.6" height="4.6" rx="0.4" fill="#FFFFFF"/><rect x="2.2" y="2.2" width="2.6" height="2.6" rx="0.3" fill="#0F1D27"/>
+  <rect x="14" y="0" width="7" height="7" rx="1" fill="#0F1D27"/><rect x="15.2" y="1.2" width="4.6" height="4.6" rx="0.4" fill="#FFFFFF"/><rect x="16.2" y="2.2" width="2.6" height="2.6" rx="0.3" fill="#0F1D27"/>
+  <rect x="0" y="14" width="7" height="7" rx="1" fill="#0F1D27"/><rect x="1.2" y="15.2" width="4.6" height="4.6" rx="0.4" fill="#FFFFFF"/><rect x="2.2" y="16.2" width="2.6" height="2.6" rx="0.3" fill="#0F1D27"/>
+  <rect x="9" y="1" width="2" height="2" fill="#0F1D27"/><rect x="11" y="3" width="2" height="2" fill="#0F1D27"/><rect x="8" y="5" width="3" height="2" fill="#0F1D27"/>
+  <rect x="1" y="9" width="2" height="2" fill="#0F1D27"/><rect x="4" y="8" width="2" height="3" fill="#0F1D27"/><rect x="7" y="9" width="3" height="2" fill="#0F1D27"/>
+  <rect x="11" y="8" width="2" height="4" fill="#0F1D27"/><rect x="14" y="9" width="2" height="2" fill="#0F1D27"/><rect x="17" y="8" width="3" height="2" fill="#0F1D27"/>
+  <rect x="15" y="12" width="2" height="2" fill="#0F1D27"/><rect x="18" y="11" width="2" height="3" fill="#0F1D27"/><rect x="9" y="12" width="2" height="3" fill="#0F1D27"/>
+  <rect x="12" y="14" width="3" height="2" fill="#0F1D27"/><rect x="9" y="17" width="2" height="3" fill="#0F1D27"/><rect x="12" y="18" width="2" height="2" fill="#0F1D27"/>
+  <rect x="15" y="16" width="3" height="2" fill="#0F1D27"/><rect x="18" y="18" width="2" height="2" fill="#0F1D27"/><rect x="16" y="19" width="2" height="2" fill="#0F1D27"/>
+</svg>
+''';

@@ -1,15 +1,15 @@
-import 'dart:math' as math;
-
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
-import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../components/app_icon.dart';
 import '../../components/app_text_field.dart';
 import '../../components/language_toggle.dart';
 import '../../components/primary_button.dart';
+import '../../data/app_state.dart';
 
+/// Screen 01 · Welcome & Login (UC-01 — Tourist & Field Officer shared entry point).
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
 
@@ -18,8 +18,9 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final _emailController =
+      TextEditingController(text: 'alex.morgan@email.com');
+  final _passwordController = TextEditingController(text: '••••••••••••');
 
   @override
   void dispose() {
@@ -28,17 +29,33 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
+  void _handleSignIn() {
+    final email = _emailController.text.trim().toLowerCase();
+    // UC-01 shared entry point auto-routing:
+    // Field Officers (e.g. wayan@klungkungkab.go.id / officer) route straight to Scanner.
+    if (email.contains('officer') ||
+        email.contains('wayan') ||
+        email.endsWith('@klungkungkab.go.id')) {
+      context.go('/officer/scanner');
+      return;
+    }
+    if (email.isNotEmpty) {
+      AppState.instance.updateProfile(mail: _emailController.text.trim());
+    }
+    context.go('/home');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final heroHeight = math.max(280.0, screenHeight * 0.35);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final heroHeight = 250.0 + topInset;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
+      value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: Colors.transparent,
       ),
       child: Scaffold(
-        backgroundColor: AppColors.white,
+        backgroundColor: AppColors.inkAbyss,
         body: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
@@ -48,139 +65,204 @@ class _SignInScreenState extends State<SignInScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildHero(heroHeight),
-                      const _DiamondPatternStrip(),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            Sp.xl,
-                            Sp.lg,
-                            Sp.xl,
-                            Sp.xl,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                S.signInHeadline.replaceFirst(', ', ',\n'),
-                                style: const TextStyle(
-                                  fontSize: 29,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.navyDark,
-                                  height: 1.18,
-                                  letterSpacing: -0.5,
+                      SizedBox(
+                        height: heroHeight,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.asset(
+                              'assets/images/kelingking_beach.jpg',
+                              fit: BoxFit.cover,
+                            ),
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: [0.0, 0.55, 1.0],
+                                  colors: [
+                                    Color(0xC70B1A22),
+                                    Color(0xAD0B1A22),
+                                    Color(0xF50B1A22),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              const Text(
-                                S.signInSubtitle,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: AppColors.midGrey,
-                                  height: 1.4,
-                                ),
-                              ),
-                              const SizedBox(height: Sp.xl),
-                              AppTextField(
-                                label: S.emailLabel,
-                                hint: S.emailHint,
-                                leadingIcon: Icons.mail_outlined,
-                                keyboardType: TextInputType.emailAddress,
-                                controller: _emailController,
-                              ),
-                              const SizedBox(height: Sp.lg),
-                              AppTextField(
-                                label: S.passwordLabel,
-                                hint: S.passwordHint,
-                                leadingIcon: Icons.lock_outline_rounded,
-                                isPassword: true,
-                                controller: _passwordController,
-                              ),
-                              const SizedBox(height: Sp.xs),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton(
-                                  onPressed: () => context.push('/forgot'),
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: Sp.xs,
-                                      vertical: Sp.sm,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: const Text(
-                                    S.forgotPasswordLink,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      color: AppColors.navyDark,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: Sp.lg),
-                              PrimaryButton(
-                                text: S.signInButton,
-                                onPressed: () => context.go('/home'),
-                              ),
-                              const SizedBox(height: 22),
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 14,
-                                runSpacing: Sp.xs,
-                                children: [
-                                  Text(
-                                    S.newHerePrefix.trim(),
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      color: AppColors.midGrey,
-                                    ),
-                                  ),
-                                  GestureDetector(
-                                    onTap: () => context.push('/register'),
-                                    child: const Text(
-                                      S.createAccountLink,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        color: AppColors.navyDark,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Spacer(),
-                              const SizedBox(height: Sp.xl),
-                              const SafeArea(
-                                top: false,
+                            ),
+                            SafeArea(
+                              bottom: false,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                    Sp.xl, 12, Sp.xl, 36),
                                 child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    const Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        BrandMarkRow(onDark: true),
+                                        LanguageToggle(onDark: true),
+                                      ],
+                                    ),
+                                    const Spacer(),
                                     Text(
-                                      S.govName,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.6,
-                                        color: AppColors.teal,
+                                      'Welcome to\nNusa Penida',
+                                      style: AppText.display(
+                                        30,
+                                        color: AppColors.white,
+                                        height: 1.16,
                                       ),
                                     ),
-                                    SizedBox(height: Sp.xs),
+                                    const SizedBox(height: 10),
                                     Text(
-                                      S.govTagline,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.midGrey,
+                                      'Sign in to book island passes, scan tickets,\nor manage official tourism retribution.',
+                                      style: AppText.body(
+                                        13,
+                                        color: AppColors.heroSub,
+                                        height: 1.45,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Transform.translate(
+                          offset: const Offset(0, -24),
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              color: AppColors.white,
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(AppTheme.radiusSheet),
+                              ),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(
+                                Sp.xl, 28, Sp.xl, Sp.lg),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Sign in to your account',
+                                  style: AppText.display(
+                                    18,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Tourist, Field Officer & Admin shared entry point',
+                                  style: AppText.body(
+                                    12,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 22),
+                                AppTextField(
+                                  label: 'Email address',
+                                  hint: 'alex.morgan@email.com',
+                                  svgIcon: 'email',
+                                  keyboardType: TextInputType.emailAddress,
+                                  controller: _emailController,
+                                ),
+                                const SizedBox(height: 16),
+                                AppTextField(
+                                  label: 'Password',
+                                  hint: 'Enter your password',
+                                  svgIcon: 'lock_pay',
+                                  isPassword: true,
+                                  controller: _passwordController,
+                                ),
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: () => context.push('/forgot'),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 6),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: Text(
+                                      'Forgot password?',
+                                      style: AppText.body(
+                                        12,
+                                        color: AppColors.coastalAccent,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                PrimaryButton(
+                                  text: 'Sign In',
+                                  onPressed: _handleSignIn,
+                                ),
+                                const SizedBox(height: 24),
+                                const Divider(
+                                    height: 1, color: AppColors.border),
+                                const SizedBox(height: 20),
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 4,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text(
+                                      'New to Nusa Penida?',
+                                      style: AppText.body(
+                                        13,
+                                        color: AppColors.textSecondary,
+                                        weight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    GestureDetector(
+                                      onTap: () => context.push('/register'),
+                                      child: Text(
+                                        'Create account',
+                                        style: AppText.body(
+                                          13,
+                                          color: AppColors.marineSlate,
+                                          weight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Spacer(),
+                                const SizedBox(height: 28),
+                                SafeArea(
+                                  top: false,
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'DINAS PARIWISATA KABUPATEN KLUNGKUNG',
+                                        textAlign: TextAlign.center,
+                                        style: AppText.body(
+                                          10,
+                                          color: AppColors.textSubtle,
+                                          weight: FontWeight.w600,
+                                          letterSpacing: 0.8,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Official Tourism E-Retribution · Bali, Indonesia',
+                                        textAlign: TextAlign.center,
+                                        style: AppText.body(
+                                          11,
+                                          color: AppColors.textSubtle,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -194,208 +276,4 @@ class _SignInScreenState extends State<SignInScreen> {
       ),
     );
   }
-
-  Widget _buildHero(double height) {
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/nusa_penida_hero.jpg',
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-            errorBuilder: (context, error, stackTrace) => const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF4B89A6), Color(0xFF102A3A)],
-                ),
-              ),
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0.0, 0.36, 0.70, 1.0],
-                colors: [
-                  Color(0x0D000000),
-                  Color(0x28102B3C),
-                  Color(0x94102B3C),
-                  Color(0xDE0E2634),
-                ],
-              ),
-            ),
-          ),
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _DiamondPatternStrip(onDark: true),
-          ),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(Sp.xl, Sp.md, Sp.xl, 22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Align(
-                    alignment: Alignment.topRight,
-                    child: LanguageToggle(),
-                  ),
-                  const Spacer(),
-                  const _WaveMark(width: 30, height: 18),
-                  const SizedBox(height: 12),
-                  const Text(
-                    S.heroTitle,
-                    style: TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.white,
-                      letterSpacing: -0.6,
-                      height: 1.08,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    S.heroSubtitle,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: AppColors.white.withValues(alpha: 0.92),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    S.heroTagline,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.white.withValues(alpha: 0.88),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Two stacked smooth wave lines matching the Nusa Penida brand mark.
-class _WaveMark extends StatelessWidget {
-  const _WaveMark({required this.width, required this.height});
-
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(width, height),
-      painter: _WaveMarkPainter(),
-    );
-  }
-}
-
-class _WaveMarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = AppColors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    void drawWave(double yCenter) {
-      final amp = size.height * 0.16;
-      final path = Path()
-        ..moveTo(0, yCenter)
-        ..cubicTo(
-          size.width * 0.18,
-          yCenter - amp * 2,
-          size.width * 0.32,
-          yCenter + amp * 2,
-          size.width * 0.5,
-          yCenter,
-        )
-        ..cubicTo(
-          size.width * 0.68,
-          yCenter - amp * 2,
-          size.width * 0.82,
-          yCenter + amp * 2,
-          size.width,
-          yCenter,
-        );
-      canvas.drawPath(path, paint);
-    }
-
-    drawWave(size.height * 0.28);
-    drawWave(size.height * 0.72);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// Subtle Balinese geometric diamond trim along the hero/body seam.
-class _DiamondPatternStrip extends StatelessWidget {
-  const _DiamondPatternStrip({this.onDark = false});
-
-  final bool onDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 12,
-      width: double.infinity,
-      child: CustomPaint(painter: _DiamondPatternPainter(onDark: onDark)),
-    );
-  }
-}
-
-class _DiamondPatternPainter extends CustomPainter {
-  const _DiamondPatternPainter({required this.onDark});
-
-  final bool onDark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = onDark
-          ? AppColors.sandPattern.withValues(alpha: 0.22)
-          : AppColors.sandPattern
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-
-    const tileWidth = 30.0;
-    const halfTile = tileWidth / 2;
-    final halfH = size.height * 0.7;
-
-    for (double x = -halfTile; x < size.width + tileWidth; x += tileWidth) {
-      final cx = x + halfTile;
-      final path = onDark
-          ? (Path()
-            ..moveTo(cx - halfTile * 0.55, size.height)
-            ..lineTo(cx, size.height - halfH)
-            ..lineTo(cx + halfTile * 0.55, size.height))
-          : (Path()
-            ..moveTo(cx - halfTile * 0.55, 0)
-            ..lineTo(cx, halfH)
-            ..lineTo(cx + halfTile * 0.55, 0));
-      canvas.drawPath(path, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DiamondPatternPainter oldDelegate) =>
-      oldDelegate.onDark != onDark;
 }

@@ -1,14 +1,15 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../components/app_icon.dart';
+import '../../components/app_text_field.dart';
 import '../../components/language_toggle.dart';
-import '../../components/section_card.dart';
-import '../../data/user.dart';
+import '../../components/primary_button.dart';
+import '../../data/app_state.dart';
 
-enum _ProfileField { fullName, email, nationality, passportId }
-
+/// Screen 12 · My Profile (UC-10 Profile & Language, UC-04 Log Out).
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -19,31 +20,26 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
+  late final TextEditingController _nationalityController;
   late final TextEditingController _passportController;
-  late String _nationality;
-  _ProfileField? _editing;
 
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: sampleUser.fullName);
-    _emailController = TextEditingController(text: sampleUser.email);
-    _passportController = TextEditingController(text: sampleUser.passportId);
-    _nationality = sampleUser.nationality;
+    final state = AppState.instance;
+    _nameController = TextEditingController(text: state.fullName);
+    _emailController = TextEditingController(text: state.email);
+    _nationalityController = TextEditingController(text: state.nationality);
+    _passportController = TextEditingController(text: state.idPassport);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _nationalityController.dispose();
     _passportController.dispose();
     super.dispose();
-  }
-
-  void _toggleEdit(_ProfileField field) {
-    setState(() {
-      _editing = _editing == field ? null : field;
-    });
   }
 
   Future<void> _confirmLogOut() async {
@@ -51,34 +47,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radius),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Log out of your account?',
+          style: AppText.display(17, color: AppColors.textPrimary),
         ),
-        title: const Text(
-          S.logOutDialogTitle,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppColors.black,
-          ),
+        content: Text(
+          'You can sign back in anytime to view your digital passes.',
+          style: AppText.body(13, color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(
-              S.cancel,
-              style: TextStyle(color: AppColors.midGrey),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
-              S.logOutButton,
-              style: TextStyle(
-                color: AppColors.black,
-                fontWeight: FontWeight.w700,
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Cancel',
+              style: AppText.body(
+                13,
+                color: AppColors.textSecondary,
+                weight: FontWeight.w600,
               ),
             ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.invalid,
+              foregroundColor: AppColors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Log Out'),
           ),
         ],
       ),
@@ -90,257 +86,199 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final state = AppState.instance;
 
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(Sp.lg),
-        children: [
-          Text(
-            S.profileTitle,
-            style: t.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: AppColors.black,
-            ),
-          ),
-          const SizedBox(height: Sp.xs),
-          Text(
-            S.profileSubtitle,
-            style: t.bodyMedium?.copyWith(color: AppColors.midGrey),
-          ),
-          const SizedBox(height: Sp.lg),
-          SectionCard(
-            child: Row(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Scaffold(
+        backgroundColor: AppColors.inkAbyss,
+        body: ListenableBuilder(
+          listenable: state,
+          builder: (context, _) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(AppTheme.radius),
-                    border: Border.all(color: AppColors.lightGrey),
-                  ),
-                  child: const Icon(
-                    Icons.verified_user_outlined,
-                    color: AppColors.darkGrey,
-                  ),
-                ),
-                const SizedBox(width: Sp.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _nameController.text.trim().isEmpty
-                            ? sampleUser.fullName
-                            : _nameController.text,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.black,
+                SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(Sp.xl, 10, Sp.xl, 22),
+                    child: Column(
+                      children: [
+                        const BrandCenterWordmark(),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: AppColors.harborSlate,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: const Color(0xFF345E73),
+                                  width: 1.5,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                state.initials,
+                                style: AppText.display(
+                                  18,
+                                  color: AppColors.heroText,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    state.fullName,
+                                    style: AppText.display(
+                                      21,
+                                      color: AppColors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'Tourist Account  ·  Verified Pass Holder',
+                                    style: AppText.body(
+                                      12,
+                                      color: AppColors.heroMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: Sp.xs),
-                      const Text(
-                        S.profileAccountCaption,
-                        style: TextStyle(fontSize: 13, color: AppColors.midGrey),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: Sp.lg),
-          _EditableTextField(
-            label: S.fullNameLabel,
-            icon: Icons.person_outline,
-            controller: _nameController,
-            isEditing: _editing == _ProfileField.fullName,
-            onToggle: () => _toggleEdit(_ProfileField.fullName),
-          ),
-          const SizedBox(height: Sp.md),
-          _EditableTextField(
-            label: S.emailLabel,
-            icon: Icons.mail_outline,
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            isEditing: _editing == _ProfileField.email,
-            onToggle: () => _toggleEdit(_ProfileField.email),
-          ),
-          const SizedBox(height: Sp.md),
-          _NationalityField(
-            value: _nationality,
-            isEditing: _editing == _ProfileField.nationality,
-            onChanged: (v) {
-              if (v != null) setState(() => _nationality = v);
-            },
-            onToggle: () => _toggleEdit(_ProfileField.nationality),
-          ),
-          const SizedBox(height: Sp.md),
-          _EditableTextField(
-            label: S.passportLabel,
-            icon: Icons.badge_outlined,
-            controller: _passportController,
-            isEditing: _editing == _ProfileField.passportId,
-            onToggle: () => _toggleEdit(_ProfileField.passportId),
-          ),
-          const SizedBox(height: Sp.sm),
-          const Text(
-            S.changesSavedHelper,
-            style: TextStyle(fontSize: 12, color: AppColors.midGrey),
-          ),
-          const SizedBox(height: Sp.lg),
-          const SectionCard(
-            child: Row(
-              children: [
-                Icon(Icons.language, color: AppColors.darkGrey),
-                SizedBox(width: Sp.md),
-                Expanded(
-                  child: Text(
-                    S.languageLabel,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.black,
+                      ],
                     ),
                   ),
                 ),
-                LanguageToggle(),
+                Expanded(
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(AppTheme.radiusSheet),
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      padding:
+                          const EdgeInsets.fromLTRB(Sp.xl, 22, Sp.xl, Sp.xl),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Account Details',
+                                style: AppText.display(
+                                  15,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                'Auto-saved',
+                                style: AppText.body(
+                                  11,
+                                  color: AppColors.valid,
+                                  weight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          AppTextField(
+                            label: 'Full Name',
+                            svgIcon: 'profile',
+                            verified: true,
+                            controller: _nameController,
+                            onChanged: (v) => state.updateProfile(name: v),
+                          ),
+                          const SizedBox(height: 14),
+                          AppTextField(
+                            label: 'Email Address',
+                            svgIcon: 'email',
+                            verified: true,
+                            keyboardType: TextInputType.emailAddress,
+                            controller: _emailController,
+                            onChanged: (v) => state.updateProfile(mail: v),
+                          ),
+                          const SizedBox(height: 14),
+                          AppTextField(
+                            label: 'Nationality',
+                            svgIcon: 'language',
+                            controller: _nationalityController,
+                            onChanged: (v) => state.updateProfile(country: v),
+                          ),
+                          const SizedBox(height: 14),
+                          AppTextField(
+                            label: 'ID / Passport Number',
+                            svgIcon: 'passport_id',
+                            verified: true,
+                            controller: _passportController,
+                            onChanged: (v) => state.updateProfile(passport: v),
+                          ),
+                          const SizedBox(height: 20),
+
+                          // Language Preference Card (UC-10)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: AppColors.alabaster,
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                const AppSvgIcon(
+                                  'language',
+                                  size: 19,
+                                  color: AppColors.marineSlate,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'App Language',
+                                    style: AppText.display(
+                                      13,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const LanguageToggle(onDark: false),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 22),
+
+                          // Log Out Button (UC-04)
+                          SecondaryPillButton(
+                            text: 'Log Out',
+                            leadingSvgIcon: 'log_out',
+                            foregroundColor: AppColors.invalid,
+                            backgroundColor: AppColors.white,
+                            borderColor: AppColors.border,
+                            onPressed: _confirmLogOut,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
-            ),
-          ),
-          const SizedBox(height: Sp.xl),
-          OutlinedButton.icon(
-            onPressed: _confirmLogOut,
-            icon: const Icon(Icons.logout, size: 20),
-            label: const Text(
-              S.logOutButton,
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              foregroundColor: AppColors.black,
-              backgroundColor: AppColors.white,
-              side: const BorderSide(color: AppColors.darkGrey),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radius),
-              ),
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
-    );
-  }
-}
-
-class _EditableTextField extends StatelessWidget {
-  const _EditableTextField({
-    required this.label,
-    required this.icon,
-    required this.controller,
-    required this.isEditing,
-    required this.onToggle,
-    this.keyboardType,
-  });
-
-  final String label;
-  final IconData icon;
-  final TextEditingController controller;
-  final bool isEditing;
-  final VoidCallback onToggle;
-  final TextInputType? keyboardType;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.black,
-          ),
-        ),
-        const SizedBox(height: Sp.sm),
-        TextField(
-          controller: controller,
-          readOnly: !isEditing,
-          keyboardType: keyboardType,
-          decoration: InputDecoration(
-            prefixIcon: Icon(icon, color: AppColors.midGrey),
-            suffixIcon: IconButton(
-              icon: Icon(
-                isEditing ? Icons.check : Icons.edit_outlined,
-                color: isEditing ? AppColors.black : AppColors.midGrey,
-              ),
-              onPressed: onToggle,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _NationalityField extends StatelessWidget {
-  const _NationalityField({
-    required this.value,
-    required this.isEditing,
-    required this.onChanged,
-    required this.onToggle,
-  });
-
-  final String value;
-  final bool isEditing;
-  final ValueChanged<String?> onChanged;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          S.nationalityLabel,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.black,
-          ),
-        ),
-        const SizedBox(height: Sp.sm),
-        if (isEditing)
-          DropdownButtonFormField<String>(
-            initialValue: value,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.public, color: AppColors.midGrey),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.check, color: AppColors.black),
-                onPressed: onToggle,
-              ),
-            ),
-            items: sampleCountries
-                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                .toList(),
-            onChanged: onChanged,
-          )
-        else
-          TextFormField(
-            key: ValueKey(value),
-            initialValue: value,
-            readOnly: true,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.public, color: AppColors.midGrey),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.edit_outlined, color: AppColors.midGrey),
-                onPressed: onToggle,
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
