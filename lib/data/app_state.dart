@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'admin_data.dart';
+import 'places.dart';
 import 'tickets.dart';
 
 class AppState extends ChangeNotifier {
@@ -143,6 +145,231 @@ class AppState extends ChangeNotifier {
   ];
 
   RetributionTicket? lastConfirmedTicket;
+
+  // Admin state (UC-16 to UC-24)
+  String lastRateUpdated = 'OGOD Policy · Jul 2026';
+
+  final List<DestinationPlace> managedDestinations = List<DestinationPlace>.from(
+    kDestinations,
+  );
+
+  final List<HistoricalUploadRecord> uploadedDatasets = [
+    const HistoricalUploadRecord(
+      fileName: 'nusa_penida_visits_2019_2026.csv',
+      uploadedAt: '18 Dec 2026 · 14:20 WITA',
+      rowCount: 84,
+      dateRange: 'Jan 2019 – Dec 2025 (COVID break handled)',
+    ),
+  ];
+
+  int forecastHorizonMonths = 6;
+  bool forecastFreshlyRun = false;
+  double forecastMae = 2140;
+  double forecastRmse = 2890;
+  double forecastMape = 11.4;
+
+  final List<ForecastPoint> forecastSeries = [
+    const ForecastPoint(
+      month: 'Jan',
+      predictedVisitors: 31200,
+      baselineVisitors: 29500,
+      season: SeasonLevel.low,
+    ),
+    const ForecastPoint(
+      month: 'Feb',
+      predictedVisitors: 28600,
+      baselineVisitors: 27100,
+      season: SeasonLevel.low,
+    ),
+    const ForecastPoint(
+      month: 'Mar',
+      predictedVisitors: 34800,
+      baselineVisitors: 33200,
+      season: SeasonLevel.mid,
+    ),
+    const ForecastPoint(
+      month: 'Apr',
+      predictedVisitors: 41500,
+      baselineVisitors: 39000,
+      season: SeasonLevel.mid,
+    ),
+    const ForecastPoint(
+      month: 'May',
+      predictedVisitors: 46900,
+      baselineVisitors: 44100,
+      season: SeasonLevel.mid,
+    ),
+    const ForecastPoint(
+      month: 'Jun',
+      predictedVisitors: 54200,
+      baselineVisitors: 50400,
+      season: SeasonLevel.high,
+    ),
+    const ForecastPoint(
+      month: 'Jul',
+      predictedVisitors: 63800,
+      baselineVisitors: 58900,
+      season: SeasonLevel.high,
+    ),
+    const ForecastPoint(
+      month: 'Aug',
+      predictedVisitors: 67400,
+      baselineVisitors: 62100,
+      season: SeasonLevel.high,
+    ),
+    const ForecastPoint(
+      month: 'Sep',
+      predictedVisitors: 52100,
+      baselineVisitors: 49500,
+      season: SeasonLevel.high,
+    ),
+    const ForecastPoint(
+      month: 'Oct',
+      predictedVisitors: 43200,
+      baselineVisitors: 41000,
+      season: SeasonLevel.mid,
+    ),
+    const ForecastPoint(
+      month: 'Nov',
+      predictedVisitors: 33400,
+      baselineVisitors: 31800,
+      season: SeasonLevel.low,
+    ),
+    const ForecastPoint(
+      month: 'Dec',
+      predictedVisitors: 49600,
+      baselineVisitors: 46800,
+      season: SeasonLevel.high,
+    ),
+  ];
+
+  final List<ManagedUser> managedUsers = [
+    const ManagedUser(
+      id: 'USR-001',
+      name: 'I Putu Erlang Erdiana',
+      email: 'admin@klungkungkab.go.id',
+      role: UserRole.admin,
+      locationOrOrigin: 'Dinas Pariwisata Klungkung',
+    ),
+    const ManagedUser(
+      id: 'USR-002',
+      name: 'Officer Wayan Sudiarta',
+      email: 'wayan@klungkungkab.go.id',
+      role: UserRole.officer,
+      locationOrOrigin: 'Toya Pakeh Harbor',
+    ),
+    const ManagedUser(
+      id: 'USR-003',
+      name: 'Officer Kadek Mahendra',
+      email: 'kadek.officer@klungkungkab.go.id',
+      role: UserRole.officer,
+      locationOrOrigin: 'Banjar Nyuh Harbor',
+    ),
+    const ManagedUser(
+      id: 'USR-004',
+      name: 'Alex Morgan',
+      email: 'alex.morgan@email.com',
+      role: UserRole.tourist,
+      locationOrOrigin: 'Australia',
+    ),
+    const ManagedUser(
+      id: 'USR-005',
+      name: 'Sofia Tan',
+      email: 'sofia.tan@email.com',
+      role: UserRole.tourist,
+      locationOrOrigin: 'Indonesia',
+    ),
+  ];
+
+  void updateRetributionRates({
+    required int domesticAdult,
+    required int domesticChild,
+    required int foreignAdult,
+    required int foreignChild,
+    required int serviceFee,
+  }) {
+    RetributionRates.domesticAdult = domesticAdult;
+    RetributionRates.domesticChild = domesticChild;
+    RetributionRates.foreignAdult = foreignAdult;
+    RetributionRates.foreignChild = foreignChild;
+    RetributionRates.serviceFee = serviceFee;
+    lastRateUpdated = 'Updated just now · Admin Portal';
+    notifyListeners();
+  }
+
+  void addDestination(DestinationPlace place) {
+    managedDestinations.insert(0, place);
+    notifyListeners();
+  }
+
+  void removeDestination(String id) {
+    managedDestinations.removeWhere((p) => p.id == id);
+    notifyListeners();
+  }
+
+  void uploadHistoricalDataset(String fileName, int rowCount, String range) {
+    uploadedDatasets.insert(
+      0,
+      HistoricalUploadRecord(
+        fileName: fileName,
+        uploadedAt: 'Just now · Admin Portal',
+        rowCount: rowCount,
+        dateRange: range,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void runSarimaForecast(int horizonMonths) {
+    forecastHorizonMonths = horizonMonths;
+    forecastFreshlyRun = true;
+    forecastMae = horizonMonths == 3
+        ? 1890
+        : horizonMonths == 6
+            ? 2140
+            : 2560;
+    forecastRmse = horizonMonths == 3
+        ? 2410
+        : horizonMonths == 6
+            ? 2890
+            : 3420;
+    forecastMape = horizonMonths == 3
+        ? 9.8
+        : horizonMonths == 6
+            ? 11.4
+            : 13.2;
+    notifyListeners();
+  }
+
+  void processRefund(String ticketId) {
+    final i = tickets.indexWhere((t) => t.id == ticketId);
+    if (i == -1) return;
+    tickets[i] = tickets[i].copyWith(
+      status: TicketStatus.refunded,
+      checkedInAt: 'Refund processed via Admin Portal',
+      verifiedBy: 'Admin Portal',
+    );
+    notifyListeners();
+  }
+
+  void addManagedUser(ManagedUser user) {
+    managedUsers.insert(0, user);
+    notifyListeners();
+  }
+
+  void updateUserRole(String userId, UserRole role) {
+    final i = managedUsers.indexWhere((u) => u.id == userId);
+    if (i == -1) return;
+    managedUsers[i] = managedUsers[i].copyWith(role: role);
+    notifyListeners();
+  }
+
+  void toggleUserActive(String userId) {
+    final i = managedUsers.indexWhere((u) => u.id == userId);
+    if (i == -1) return;
+    managedUsers[i] = managedUsers[i].copyWith(active: !managedUsers[i].active);
+    notifyListeners();
+  }
 
   String get initials {
     final parts = fullName.trim().split(RegExp(r'\s+'));

@@ -2,6 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../components/app_bottom_bar.dart';
+import '../screens/admin/admin_forecast_screen.dart';
+import '../screens/admin/admin_logs_screen.dart';
+import '../screens/admin/admin_manage_screen.dart';
+import '../screens/admin/admin_summary_screen.dart';
+import '../screens/admin/admin_users_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/auth/sign_in_screen.dart';
@@ -125,6 +130,60 @@ final GoRouter appRouter = GoRouter(
             GoRoute(
               path: '/officer/activity',
               builder: (_, __) => const OfficerActivityScreen(),
+            ),
+          ],
+        ),
+      ],
+    ),
+
+    // Admin 5-Tab Shell (Summary · Forecast · Manage · Logs · Users — UC-16 to UC-24)
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, shell) => Scaffold(
+        body: shell,
+        bottomNavigationBar: AdminBottomNav(
+          currentIndex: shell.currentIndex,
+          onTap: (i) =>
+              shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        ),
+      ),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/admin/summary',
+              builder: (_, __) => const AdminSummaryScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/admin/forecast',
+              builder: (_, __) => const AdminForecastScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/admin/manage',
+              builder: (_, __) => const AdminManageScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/admin/logs',
+              builder: (_, __) => const AdminLogsScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/admin/users',
+              builder: (_, __) => const AdminUsersScreen(),
             ),
           ],
         ),

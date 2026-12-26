@@ -7,11 +7,11 @@ enum ScanStatus { valid, used, invalid }
 class RetributionRates {
   RetributionRates._();
 
-  static const int domesticAdult = 15000;
-  static const int domesticChild = 10000;
-  static const int foreignAdult = 25000;
-  static const int foreignChild = 15000;
-  static const int serviceFee = 2000;
+  static int domesticAdult = 15000;
+  static int domesticChild = 10000;
+  static int foreignAdult = 25000;
+  static int foreignChild = 15000;
+  static int serviceFee = 2000;
 
   static int adultPrice(VisitorCategory category) =>
       category == VisitorCategory.domestic ? domesticAdult : foreignAdult;

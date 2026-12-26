@@ -32,6 +32,11 @@ class _SignInScreenState extends State<SignInScreen> {
   void _handleSignIn() {
     final email = _emailController.text.trim().toLowerCase();
     // UC-01 shared entry point auto-routing:
+    // Admins route straight to Admin Executive Summary.
+    if (email.contains('admin')) {
+      context.go('/admin/summary');
+      return;
+    }
     // Field Officers (e.g. wayan@klungkungkab.go.id / officer) route straight to Scanner.
     if (email.contains('officer') ||
         email.contains('wayan') ||
@@ -159,7 +164,58 @@ class _SignInScreenState extends State<SignInScreen> {
                                     color: AppColors.textMuted,
                                   ),
                                 ),
-                                const SizedBox(height: 22),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    for (final entry in const [
+                                      ('Tourist', 'alex.morgan@email.com'),
+                                      ('Officer', 'wayan@klungkungkab.go.id'),
+                                      ('Admin', 'admin@klungkungkab.go.id'),
+                                    ]) ...[
+                                      Expanded(
+                                        child: GestureDetector(
+                                          onTap: () => setState(() {
+                                            _emailController.text = entry.$2;
+                                          }),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 7),
+                                            decoration: BoxDecoration(
+                                              color: _emailController.text
+                                                          .trim()
+                                                          .toLowerCase() ==
+                                                      entry.$2
+                                                  ? AppColors.softCoastalTint
+                                                  : AppColors.alabaster,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: _emailController.text
+                                                            .trim()
+                                                            .toLowerCase() ==
+                                                        entry.$2
+                                                    ? AppColors.marineSlate
+                                                    : AppColors.border,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              entry.$1,
+                                              textAlign: TextAlign.center,
+                                              style: AppText.body(
+                                                11.5,
+                                                weight: FontWeight.w700,
+                                                color: AppColors.marineSlate,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (entry.$1 != 'Admin')
+                                        const SizedBox(width: 8),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 18),
                                 AppTextField(
                                   label: 'Email address',
                                   hint: 'alex.morgan@email.com',

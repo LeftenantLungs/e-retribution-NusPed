@@ -36,3 +36,10 @@ migrate_working_dir/
 
 # Leftover native project backup
 _old_native/
+
+# Python Backend
+backend/.venv/
+**/__pycache__/
+*.pyc
+backend/*.db
+
