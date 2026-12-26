@@ -129,145 +129,231 @@ class _AdminForecastScreenState extends State<AdminForecastScreen> {
                         ),
                         const SizedBox(height: Sp.lg),
 
-                        // Step 2: Run Forecast Controls (UC-19)
-                        AdminCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Run SARIMA Prediction (UC-19)',
-                                style: AppText.display(15),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Select forecast horizon (COVID-19 structural break adjusted).',
-                                style: AppText.body(12,
-                                    color: AppColors.textMuted),
-                              ),
-                              const SizedBox(height: Sp.md),
-                              Row(
-                                children: [
-                                  for (final m in [3, 6, 12]) ...[
-                                    Expanded(
-                                      child: GestureDetector(
-                                        onTap: () =>
-                                            setState(() => _selectedHorizon = m),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              vertical: 10),
-                                          decoration: BoxDecoration(
-                                            color: _selectedHorizon == m
-                                                ? AppColors.marineSlate
-                                                : AppColors.alabaster,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: _selectedHorizon == m
-                                                  ? AppColors.marineSlate
-                                                  : AppColors.border,
-                                            ),
+                        // Step 2: UC-19 hidden behind Under Construction overlay for FYP1
+                        Stack(
+                          children: [
+                            IgnorePointer(
+                              child: Opacity(
+                                opacity: 0.16,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    // Step 2: Run Forecast Controls (UC-19)
+                                    AdminCard(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Run SARIMA Prediction (UC-19)',
+                                            style: AppText.display(15),
                                           ),
-                                          child: Text(
-                                            '$m Months',
-                                            textAlign: TextAlign.center,
-                                            style: AppText.body(
-                                              12,
-                                              weight: FontWeight.w700,
-                                              color: _selectedHorizon == m
-                                                  ? AppColors.white
-                                                  : AppColors.textSlate,
-                                            ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Select forecast horizon (COVID-19 structural break adjusted).',
+                                            style: AppText.body(12,
+                                                color: AppColors.textMuted),
+                                          ),
+                                          const SizedBox(height: Sp.md),
+                                          Row(
+                                            children: [
+                                              for (final m in [3, 6, 12]) ...[
+                                                Expanded(
+                                                  child: GestureDetector(
+                                                    onTap: () => setState(() =>
+                                                        _selectedHorizon = m),
+                                                    child: Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          vertical: 10),
+                                                      decoration: BoxDecoration(
+                                                        color: _selectedHorizon ==
+                                                                m
+                                                            ? AppColors
+                                                                .marineSlate
+                                                            : AppColors
+                                                                .alabaster,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(10),
+                                                        border: Border.all(
+                                                          color: _selectedHorizon ==
+                                                                  m
+                                                              ? AppColors
+                                                                  .marineSlate
+                                                              : AppColors
+                                                                  .border,
+                                                        ),
+                                                      ),
+                                                      child: Text(
+                                                        '$m Months',
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: AppText.body(
+                                                          12,
+                                                          weight:
+                                                              FontWeight.w700,
+                                                          color: _selectedHorizon ==
+                                                                  m
+                                                              ? AppColors.white
+                                                              : AppColors
+                                                                  .textSlate,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (m != 12)
+                                                  const SizedBox(width: Sp.sm),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: Sp.md),
+                                          PrimaryButton(
+                                            text: 'Run Visitor Forecast',
+                                            onPressed: () {
+                                              state.runSarimaForecast(
+                                                  _selectedHorizon);
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  backgroundColor:
+                                                      AppColors.marineSlate,
+                                                  content: Text(
+                                                    'SARIMA forecast updated for next $_selectedHorizon months.',
+                                                    style: AppText.body(12.5,
+                                                        color: AppColors.white),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: Sp.lg),
+
+                                    // Model Accuracy Metrics
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: _MetricChip(
+                                            label: 'MAE',
+                                            value: state.forecastMae
+                                                .toStringAsFixed(0),
                                           ),
                                         ),
-                                      ),
+                                        const SizedBox(width: Sp.sm),
+                                        Expanded(
+                                          child: _MetricChip(
+                                            label: 'RMSE',
+                                            value: state.forecastRmse
+                                                .toStringAsFixed(0),
+                                          ),
+                                        ),
+                                        const SizedBox(width: Sp.sm),
+                                        Expanded(
+                                          child: _MetricChip(
+                                            label: 'MAPE',
+                                            value: '${state.forecastMape}%',
+                                            highlight: true,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    if (m != 12) const SizedBox(width: Sp.sm),
-                                  ],
-                                ],
-                              ),
-                              const SizedBox(height: Sp.md),
-                              PrimaryButton(
-                                text: 'Run Visitor Forecast',
-                                onPressed: () {
-                                  state.runSarimaForecast(_selectedHorizon);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      backgroundColor: AppColors.marineSlate,
-                                      content: Text(
-                                        'SARIMA forecast updated for next $_selectedHorizon months.',
-                                        style: AppText.body(12.5,
-                                            color: AppColors.white),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: Sp.lg),
+                                    const SizedBox(height: Sp.lg),
 
-                        // Model Accuracy Metrics
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _MetricChip(
-                                label: 'MAE',
-                                value: state.forecastMae.toStringAsFixed(0),
+                                    // Mobile-friendly Bar Chart
+                                    AdminCard(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                'Predicted Arrivals ($_selectedHorizon mo)',
+                                                style: AppText.display(15),
+                                              ),
+                                              const AdminBadge(
+                                                label: 'ESTIMATE',
+                                                textColor:
+                                                    AppColors.coastalAccent,
+                                                bgColor:
+                                                    AppColors.softCoastalTint,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: Sp.md),
+                                          for (final p in visiblePoints) ...[
+                                            _ForecastBarRow(
+                                                point: p, maxVal: maxVal),
+                                            const SizedBox(height: 10),
+                                          ],
+                                          const Divider(height: 16),
+                                          Text(
+                                            'All forecast figures are statistical estimates (SARIMA vs. seasonal naive baseline; target MAPE < 15%).',
+                                            style: AppText.body(11,
+                                                color: AppColors.textMuted),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            const SizedBox(width: Sp.sm),
-                            Expanded(
-                              child: _MetricChip(
-                                label: 'RMSE',
-                                value: state.forecastRmse.toStringAsFixed(0),
-                              ),
-                            ),
-                            const SizedBox(width: Sp.sm),
-                            Expanded(
-                              child: _MetricChip(
-                                label: 'MAPE',
-                                value: '${state.forecastMape}%',
-                                highlight: true,
+                            Positioned.fill(
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: Sp.md),
+                                  child: AdminCard(
+                                    padding: const EdgeInsets.all(Sp.xl),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(14),
+                                          decoration: const BoxDecoration(
+                                            color: AppColors.warningBg,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.construction_rounded,
+                                            size: 32,
+                                            color: AppColors.warning,
+                                          ),
+                                        ),
+                                        const SizedBox(height: Sp.md),
+                                        const AdminBadge(
+                                          label: 'UC-19 · FYP2 (BIT305)',
+                                          textColor: AppColors.warning,
+                                          bgColor: AppColors.warningBg,
+                                        ),
+                                        const SizedBox(height: Sp.sm),
+                                        Text(
+                                          'Under Construction',
+                                          style: AppText.display(18),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'SARIMA visitor forecasting will be enabled in FYP2. Historical CSV upload (UC-18) above remains active.',
+                                          style: AppText.body(12.5,
+                                              color: AppColors.textMuted),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ],
-                        ),
-                        const SizedBox(height: Sp.lg),
-
-                        // Mobile-friendly Bar Chart
-                        AdminCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Predicted Arrivals ($_selectedHorizon mo)',
-                                    style: AppText.display(15),
-                                  ),
-                                  const AdminBadge(
-                                    label: 'ESTIMATE',
-                                    textColor: AppColors.coastalAccent,
-                                    bgColor: AppColors.softCoastalTint,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: Sp.md),
-                              for (final p in visiblePoints) ...[
-                                _ForecastBarRow(point: p, maxVal: maxVal),
-                                const SizedBox(height: 10),
-                              ],
-                              const Divider(height: 16),
-                              Text(
-                                'All forecast figures are statistical estimates (SARIMA vs. seasonal naive baseline; target MAPE < 15%).',
-                                style: AppText.body(11,
-                                    color: AppColors.textMuted),
-                              ),
-                            ],
-                          ),
                         ),
                       ],
                     ),
