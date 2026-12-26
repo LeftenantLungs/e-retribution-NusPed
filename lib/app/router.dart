@@ -12,6 +12,7 @@ import '../screens/auth/register_screen.dart';
 import '../screens/auth/sign_in_screen.dart';
 import '../screens/book/book_pass_screen.dart';
 import '../screens/book/checkout_screen.dart';
+import '../screens/book/midtrans_payment_screen.dart';
 import '../screens/book/payment_confirmed_screen.dart';
 import '../screens/book/visitor_details_screen.dart';
 import '../screens/explore/destination_detail_screen.dart';
@@ -21,6 +22,7 @@ import '../screens/officer/officer_activity_screen.dart';
 import '../screens/officer/officer_scanner_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/tickets/tickets_screen.dart';
+import '../services/payment_service.dart';
 
 final GlobalKey<NavigatorState> _rootKey = GlobalKey<NavigatorState>();
 
@@ -78,6 +80,12 @@ final GoRouter appRouter = GoRouter(
                 GoRoute(
                   path: 'checkout',
                   builder: (_, __) => const CheckoutScreen(),
+                ),
+                GoRoute(
+                  path: 'pay',
+                  builder: (_, state) => MidtransPaymentScreen(
+                    session: state.extra! as MidtransCheckoutSession,
+                  ),
                 ),
                 GoRoute(
                   path: 'confirmed',

@@ -157,3 +157,43 @@ class HistoricalVisitRowOut(BaseModel):
     covid_period: bool
 
     model_config = {"from_attributes": True}
+
+
+# --- UC-13: Midtrans Payment Gateway ---
+class PaymentCreateRequest(BaseModel):
+    visit_date: str = Field(min_length=4, max_length=40)
+    category: Literal["domestic", "foreign"] = "foreign"
+    adults: int = Field(ge=1, le=50)
+    children: int = Field(ge=0, le=50)
+    lead_visitor: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=160)
+    nationality: str = Field(min_length=2, max_length=80)
+    id_passport: str = Field(default="", max_length=60)
+    payment_method: str = Field(default="QRIS (Instant)", max_length=60)
+
+
+class PaymentSessionOut(BaseModel):
+    order_id: str
+    ticket_code: str
+    gross_amount: int
+    payment_method: str
+    midtrans_status: str
+    ticket_status: str
+    snap_token: str
+    redirect_url: str
+    mode: str
+    ticket: TicketOut
+
+
+class PaymentStatusOut(BaseModel):
+    order_id: str
+    ticket_code: str
+    gross_amount: int
+    payment_method: str
+    payment_type: str | None
+    midtrans_status: str
+    ticket_status: str
+    mode: str
+    paid_at: datetime | None
+    ticket: TicketOut
+

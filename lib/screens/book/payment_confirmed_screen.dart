@@ -1,15 +1,52 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../components/app_icon.dart';
 import '../../components/primary_button.dart';
 import '../../data/app_state.dart';
+import '../../services/payment_service.dart';
 
-/// Screen 09 · Payment Confirmed (UC-13).
-class PaymentConfirmedScreen extends StatelessWidget {
+/// Screen 09 · Payment Confirmed (UC-13) with back-to-Book arrow and live PDF receipt download.
+class PaymentConfirmedScreen extends StatefulWidget {
   const PaymentConfirmedScreen({super.key});
+
+  @override
+  State<PaymentConfirmedScreen> createState() => _PaymentConfirmedScreenState();
+}
+
+class _PaymentConfirmedScreenState extends State<PaymentConfirmedScreen> {
+  bool _downloadingPdf = false;
+
+  Future<void> _downloadReceipt(String ticketCode) async {
+    if (_downloadingPdf) return;
+    setState(() => _downloadingPdf = true);
+    try {
+      final result =
+          await PaymentService.instance.downloadReceiptPdf(ticketCode);
+      if (!mounted) return;
+      final kb = (result.byteLength / 1024).toStringAsFixed(1);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Receipt ${result.fileName} ($kb KB) saved to ${result.savedPath}',
+          ),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } on PaymentApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppColors.invalid,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _downloadingPdf = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +55,12 @@ class PaymentConfirmedScreen extends StatelessWidget {
 
     final rows = [
       ('Visit Date', ticket.fullDateLabel, false, false),
-      ('Lead Visitor', '${ticket.leadVisitor} (${ticket.nationality})', false, false),
+      (
+        'Lead Visitor',
+        '${ticket.leadVisitor} (${ticket.nationality})',
+        false,
+        false
+      ),
       (
         'Visitors',
         '${ticket.adults} ${ticket.categoryLabel} Adult${ticket.adults > 1 ? 's' : ''}${ticket.children > 0 ? ', ${ticket.children} ${ticket.categoryLabel} Child${ticket.children > 1 ? 'ren' : ''}' : ''}',
@@ -49,11 +91,34 @@ class PaymentConfirmedScreen extends StatelessWidget {
                         bottom: false,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(
-                              Sp.xl, 12, Sp.xl, 26),
+                              Sp.xl, 10, Sp.xl, 26),
                           child: Column(
                             children: [
-                              const BrandCenterWordmark(),
-                              const SizedBox(height: 22),
+                              Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: GestureDetector(
+                                      onTap: () => context.go('/book'),
+                                      behavior: HitTestBehavior.opaque,
+                                      child: const Tooltip(
+                                        message: 'Back to Book Pass',
+                                        child: Padding(
+                                          padding: EdgeInsets.all(4),
+                                          child: AppSvgIcon(
+                                            'arrow_back',
+                                            size: 20,
+                                            color: AppColors.heroText,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const BrandCenterWordmark(),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
                               Container(
                                 width: 64,
                                 height: 64,
@@ -178,7 +243,7 @@ class PaymentConfirmedScreen extends StatelessWidget {
                               ],
                               const SizedBox(height: 18),
                               Text(
-                                'Digital receipt sent to ${state.booking.email}',
+                                'Digital receipt ready for ${state.booking.email}',
                                 textAlign: TextAlign.center,
                                 style: AppText.body(
                                   11,
@@ -195,17 +260,13 @@ class PaymentConfirmedScreen extends StatelessWidget {
                               SafeArea(
                                 top: false,
                                 child: SecondaryPillButton(
-                                  text: 'Download Receipt (PDF)',
+                                  text: _downloadingPdf
+                                      ? 'Downloading Receipt PDF...'
+                                      : 'Download Receipt (PDF)',
                                   leadingSvgIcon: 'download',
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Receipt ${ticket.id}.pdf saved to downloads.',
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                  onPressed: _downloadingPdf
+                                      ? null
+                                      : () => _downloadReceipt(ticket.id),
                                 ),
                               ),
                             ],

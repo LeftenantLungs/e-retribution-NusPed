@@ -8,8 +8,9 @@ import '../../components/pass_summary_card.dart';
 import '../../components/primary_button.dart';
 import '../../data/app_state.dart';
 import '../../data/tickets.dart';
+import '../../services/payment_service.dart';
 
-/// Screen 08 · Checkout & Payment (UC-13 — Step 3 of 3).
+/// Screen 08 · Checkout & Payment (UC-13 — Step 3 of 3, Midtrans Snap Integration).
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
 
@@ -24,6 +25,88 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     ('Credit / Debit Card', 'Visa, Mastercard · 3D Secure'),
     ('E-Wallet', 'GoPay, OVO, DANA, ShopeePay'),
   ];
+
+  bool _creatingPayment = false;
+
+  Future<void> _startMidtransPayment() async {
+    if (_creatingPayment) return;
+    setState(() => _creatingPayment = true);
+    final state = AppState.instance;
+    try {
+      final session =
+          await PaymentService.instance.createMidtransTransaction(state.booking);
+      if (!mounted) return;
+      context.push('/book/pay', extra: session);
+    } on PaymentApiException catch (e) {
+      if (!mounted) return;
+      await _showPaymentErrorSheet(e);
+    } finally {
+      if (mounted) setState(() => _creatingPayment = false);
+    }
+  }
+
+  Future<void> _showPaymentErrorSheet(PaymentApiException err) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(Sp.xl, 16, Sp.xl, Sp.xl),
+        decoration: const BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusSheet),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                err.isNetworkError
+                    ? 'Payment Server Offline'
+                    : 'Midtrans Checkout Error',
+                style: AppText.display(18, color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                err.isNetworkError
+                    ? '${err.message}\n\nStart the FastAPI backend first:\nuvicorn app.main:app --host 0.0.0.0 --port 8000'
+                    : err.message,
+                style: AppText.body(
+                  12.5,
+                  color: AppColors.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 18),
+              PrimaryButton(
+                text: 'Retry Midtrans Checkout',
+                height: 46,
+                showChevron: false,
+                onPressed: () => Navigator.pop(ctx, 'retry'),
+              ),
+              const SizedBox(height: 10),
+              SecondaryPillButton(
+                text: 'Continue Offline Demo',
+                height: 46,
+                onPressed: () => Navigator.pop(ctx, 'offline'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    if (choice == 'retry') {
+      _startMidtransPayment();
+    } else if (choice == 'offline') {
+      AppState.instance.confirmPayment();
+      context.go('/book/confirmed');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -203,12 +286,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                           const SizedBox(height: 12),
                           PrimaryButton(
-                            text: 'Pay ${formatIdr(b.grandTotal)}',
+                            text: _creatingPayment
+                                ? 'Connecting to Midtrans...'
+                                : 'Pay ${formatIdr(b.grandTotal)}',
                             leadingSvgIcon: 'lock_pay',
-                            onPressed: () {
-                              state.confirmPayment();
-                              context.go('/book/confirmed');
-                            },
+                            onPressed:
+                                _creatingPayment ? null : _startMidtransPayment,
                           ),
                         ],
                       ),

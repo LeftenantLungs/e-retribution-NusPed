@@ -41,5 +41,7 @@ _old_native/
 backend/.venv/
 **/__pycache__/
 *.pyc
-backend/*.db
+*.db
+backend/.env
+.env
 

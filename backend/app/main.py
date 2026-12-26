@@ -1,22 +1,34 @@
 import csv
+import html
 import io
+import json
 import re
+import secrets
 from contextlib import asynccontextmanager
-from typing import Literal
+from datetime import datetime, timezone
+from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from openpyxl import Workbook
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from sqlalchemy.orm import Session
 
 from .database import Base, SessionLocal, engine, get_db
+from .midtrans_client import (
+    create_snap_transaction,
+    fetch_midtrans_status,
+    get_midtrans_config,
+    map_midtrans_status_to_ticket_status,
+    verify_webhook_signature,
+)
 from .models import (
     Destination,
     HistoricalUpload,
     HistoricalVisitRow,
+    PaymentTransaction,
     RetributionRate,
     Ticket,
     User,
@@ -32,6 +44,9 @@ from .schemas import (
     HistoricalVisitRowOut,
     LoginRequest,
     LoginResponse,
+    PaymentCreateRequest,
+    PaymentSessionOut,
+    PaymentStatusOut,
     RefundRequest,
     RetributionRateOut,
     RetributionRateUpdate,
@@ -59,12 +74,11 @@ app = FastAPI(
     title="Nusa Penida E-Retribution & Tourism API",
     description=(
         "FastAPI + SQLAlchemy backend for Dinas Pariwisata Kabupaten Klungkung. "
-        "FYP1 active scope: Auth, UC-16 Summary, UC-17 Reports (PDF/Excel), "
-        "UC-18 Historical CSV Upload, UC-20 Retribution Rates, UC-21 Destinations, "
-        "UC-23 Users & Roles, UC-24 Refunds. "
-        "(UC-13 Payment Gateway, UC-14/15/22 QR Scanning, UC-19 SARIMA scheduled for FYP2.)"
+        "Active scope: Auth, UC-13 Midtrans Snap Payment Gateway & Webhooks, "
+        "UC-16 Summary, UC-17 Reports (PDF/Excel), UC-18 Historical CSV Upload, "
+        "UC-20 Retribution Rates, UC-21 Destinations, UC-23 Users & Roles, UC-24 Refunds."
     ),
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -101,14 +115,14 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 @app.get("/api/admin/summary", response_model=ExecutiveSummaryOut, tags=["UC-16 & UC-17 · Summary & Reports"])
 def get_executive_summary(db: Session = Depends(get_db)):
     tickets = db.query(Ticket).order_by(Ticket.id.desc()).all()
-    non_refunded = [t for t in tickets if t.status != "refunded"]
-    total_revenue = sum(t.total_paid for t in non_refunded)
-    total_visitors = sum(t.adults + t.children for t in non_refunded)
+    settled = [t for t in tickets if t.status in {"valid", "used"}]
+    total_revenue = sum(t.total_paid for t in settled)
+    total_visitors = sum(t.adults + t.children for t in settled)
     active = sum(1 for t in tickets if t.status == "valid")
     used = sum(1 for t in tickets if t.status == "used")
     refunded = sum(1 for t in tickets if t.status == "refunded")
-    foreign_cnt = sum(1 for t in non_refunded if t.category == "foreign")
-    foreign_pct = round((foreign_cnt / len(non_refunded)) * 100) if non_refunded else 0
+    foreign_cnt = sum(1 for t in settled if t.category == "foreign")
+    foreign_pct = round((foreign_cnt / len(settled)) * 100) if settled else 0
     return ExecutiveSummaryOut(
         total_revenue_idr=total_revenue,
         total_visitors=total_visitors,
@@ -117,7 +131,7 @@ def get_executive_summary(db: Session = Depends(get_db)):
         used_tickets=used,
         refunded_tickets=refunded,
         foreign_share_percent=foreign_pct,
-        domestic_share_percent=100 - foreign_pct if non_refunded else 0,
+        domestic_share_percent=100 - foreign_pct if settled else 0,
         recent_transactions=[TicketOut.model_validate(t) for t in tickets[:10]],
     )
 
@@ -429,3 +443,456 @@ def refund_ticket(ticket_code: str, payload: RefundRequest, db: Session = Depend
     db.commit()
     db.refresh(ticket)
     return ticket
+
+
+# ---------------------------------------------------------------------------
+# UC-13: Midtrans Snap Payment Gateway, Status Polling, Webhook & PDF Receipt
+# ---------------------------------------------------------------------------
+def _generate_ticket_code(db: Session) -> str:
+    now = datetime.now(timezone.utc)
+    prefix = f"NP-{now.strftime('%y%m%d')}"
+    for _ in range(10):
+        suffix = f"{secrets.randbelow(9000) + 1000}"
+        code = f"{prefix}-{suffix}"
+        if not db.query(Ticket).filter(Ticket.ticket_code == code).first():
+            return code
+    return f"{prefix}-{secrets.token_hex(2).upper()}"
+
+
+def _apply_payment_transition(
+    *,
+    db: Session,
+    tx: PaymentTransaction,
+    ticket: Ticket,
+    transaction_status: str,
+    fraud_status: str | None = None,
+    payment_type: str | None = None,
+    midtrans_transaction_id: str | None = None,
+    raw_payload: dict[str, Any] | None = None,
+) -> None:
+    tx.midtrans_status = (transaction_status or "pending").lower()
+    if payment_type:
+        tx.payment_type = payment_type
+    if midtrans_transaction_id:
+        tx.midtrans_transaction_id = midtrans_transaction_id
+    if raw_payload is not None:
+        tx.raw_notification = json.dumps(raw_payload)
+
+    new_ticket_status = map_midtrans_status_to_ticket_status(
+        tx.midtrans_status, fraud_status
+    )
+    if new_ticket_status == "valid":
+        ticket.status = "valid"
+        ticket.note = f"Paid via Midtrans ({payment_type or tx.payment_method})"
+        if tx.paid_at is None:
+            tx.paid_at = datetime.now(timezone.utc)
+    elif new_ticket_status in {"refunded", "cancelled"}:
+        ticket.status = new_ticket_status
+        ticket.note = f"Midtrans status: {tx.midtrans_status}"
+    else:
+        ticket.status = "pending"
+
+    db.commit()
+    db.refresh(tx)
+    db.refresh(ticket)
+
+
+@app.post(
+    "/api/payments/create",
+    response_model=PaymentSessionOut,
+    status_code=201,
+    tags=["UC-13 · Midtrans Payment"],
+)
+async def create_payment_session(
+    payload: PaymentCreateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    rate = db.query(RetributionRate).first()
+    if not rate:
+        raise HTTPException(status_code=500, detail="Retribution rates not configured.")
+
+    adult_price = rate.domestic_adult if payload.category == "domestic" else rate.foreign_adult
+    child_price = rate.domestic_child if payload.category == "domestic" else rate.foreign_child
+    service_fee = rate.service_fee
+
+    adult_subtotal = payload.adults * adult_price
+    child_subtotal = payload.children * child_price
+    gross_amount = adult_subtotal + child_subtotal + service_fee
+
+    ticket_code = _generate_ticket_code(db)
+    order_id = f"{ticket_code}-{secrets.token_hex(2).upper()}"
+
+    ticket = Ticket(
+        ticket_code=ticket_code,
+        visit_date=payload.visit_date,
+        lead_visitor=payload.lead_visitor.strip(),
+        nationality=payload.nationality.strip(),
+        category=payload.category,
+        adults=payload.adults,
+        children=payload.children,
+        total_paid=gross_amount,
+        payment_method=f"{payload.payment_method} · Midtrans",
+        status="pending",
+        note=f"Awaiting Midtrans payment ({order_id})",
+    )
+    db.add(ticket)
+    db.flush()
+
+    item_details: list[dict[str, Any]] = [
+        {
+            "id": f"retrib-{payload.category}-adult",
+            "price": adult_price,
+            "quantity": payload.adults,
+            "name": f"Nusa Penida Pass ({payload.category.title()} Adult)",
+        }
+    ]
+    if payload.children > 0:
+        item_details.append(
+            {
+                "id": f"retrib-{payload.category}-child",
+                "price": child_price,
+                "quantity": payload.children,
+                "name": f"Nusa Penida Pass ({payload.category.title()} Child)",
+            }
+        )
+    if service_fee > 0:
+        item_details.append(
+            {
+                "id": "service-fee",
+                "price": service_fee,
+                "quantity": 1,
+                "name": "Payment Gateway Service Fee",
+            }
+        )
+
+    cfg = get_midtrans_config()
+    base_url = str(request.base_url).rstrip("/")
+    finish_url = f"{base_url}/api/payments/callback/finish?order_id={order_id}"
+
+    if cfg.is_configured:
+        try:
+            snap = await create_snap_transaction(
+                cfg=cfg,
+                order_id=order_id,
+                gross_amount=gross_amount,
+                item_details=item_details,
+                customer_name=payload.lead_visitor.strip(),
+                customer_email=payload.email.strip(),
+                payment_method=payload.payment_method,
+                finish_url=finish_url,
+            )
+            snap_token = str(snap.get("token") or "")
+            redirect_url = str(snap.get("redirect_url") or "")
+            if not redirect_url:
+                raise RuntimeError("Midtrans Snap response missing redirect_url")
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+    else:
+        snap_token = f"sim-{secrets.token_hex(12)}"
+        redirect_url = f"{base_url}/api/payments/sandbox-ui/{order_id}"
+
+    tx = PaymentTransaction(
+        order_id=order_id,
+        ticket_code=ticket_code,
+        customer_email=payload.email.strip(),
+        gross_amount=gross_amount,
+        payment_method=payload.payment_method,
+        midtrans_status="pending",
+        snap_token=snap_token,
+        redirect_url=redirect_url,
+        mode=cfg.mode_label,
+    )
+    db.add(tx)
+    db.commit()
+    db.refresh(tx)
+    db.refresh(ticket)
+
+    return PaymentSessionOut(
+        order_id=tx.order_id,
+        ticket_code=tx.ticket_code,
+        gross_amount=tx.gross_amount,
+        payment_method=tx.payment_method,
+        midtrans_status=tx.midtrans_status,
+        ticket_status=ticket.status,
+        snap_token=tx.snap_token,
+        redirect_url=tx.redirect_url,
+        mode=tx.mode,
+        ticket=TicketOut.model_validate(ticket),
+    )
+
+
+@app.get(
+    "/api/payments/{order_id}/status",
+    response_model=PaymentStatusOut,
+    tags=["UC-13 · Midtrans Payment"],
+)
+async def get_payment_status(order_id: str, db: Session = Depends(get_db)):
+    tx = db.query(PaymentTransaction).filter(PaymentTransaction.order_id == order_id).first()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Payment order not found.")
+    ticket = db.query(Ticket).filter(Ticket.ticket_code == tx.ticket_code).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+
+    cfg = get_midtrans_config()
+    if cfg.is_configured and tx.mode != "simulator" and tx.midtrans_status == "pending":
+        try:
+            remote = await fetch_midtrans_status(cfg=cfg, order_id=order_id)
+            remote_status = str(remote.get("transaction_status") or "pending")
+            if remote_status.lower() != "pending":
+                _apply_payment_transition(
+                    db=db,
+                    tx=tx,
+                    ticket=ticket,
+                    transaction_status=remote_status,
+                    fraud_status=remote.get("fraud_status"),
+                    payment_type=remote.get("payment_type"),
+                    midtrans_transaction_id=remote.get("transaction_id"),
+                    raw_payload=remote,
+                )
+        except Exception:
+            # Keep local state if Midtrans returns 404 (not yet opened by customer)
+            pass
+
+    return PaymentStatusOut(
+        order_id=tx.order_id,
+        ticket_code=tx.ticket_code,
+        gross_amount=tx.gross_amount,
+        payment_method=tx.payment_method,
+        payment_type=tx.payment_type,
+        midtrans_status=tx.midtrans_status,
+        ticket_status=ticket.status,
+        mode=tx.mode,
+        paid_at=tx.paid_at,
+        ticket=TicketOut.model_validate(ticket),
+    )
+
+
+@app.post("/api/payments/midtrans-webhook", tags=["UC-13 · Midtrans Payment"])
+async def midtrans_webhook(request: Request, db: Session = Depends(get_db)):
+    """Official Midtrans HTTP notification webhook with SHA-512 signature check."""
+    body: dict[str, Any] = await request.json()
+    order_id = str(body.get("order_id") or "")
+    status_code = str(body.get("status_code") or "")
+    gross_amount = str(body.get("gross_amount") or "")
+    signature_key = str(body.get("signature_key") or "")
+    transaction_status = str(body.get("transaction_status") or "")
+
+    tx = db.query(PaymentTransaction).filter(PaymentTransaction.order_id == order_id).first()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    ticket = db.query(Ticket).filter(Ticket.ticket_code == tx.ticket_code).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+
+    cfg = get_midtrans_config()
+    if cfg.is_configured and tx.mode != "simulator":
+        ok = verify_webhook_signature(
+            order_id=order_id,
+            status_code=status_code,
+            gross_amount=gross_amount,
+            signature_key=signature_key,
+            server_key=cfg.server_key,
+        )
+        if not ok:
+            raise HTTPException(status_code=401, detail="Invalid Midtrans signature_key.")
+
+    _apply_payment_transition(
+        db=db,
+        tx=tx,
+        ticket=ticket,
+        transaction_status=transaction_status,
+        fraud_status=body.get("fraud_status"),
+        payment_type=body.get("payment_type"),
+        midtrans_transaction_id=body.get("transaction_id"),
+        raw_payload=body,
+    )
+    return {
+        "received": True,
+        "order_id": tx.order_id,
+        "midtrans_status": tx.midtrans_status,
+        "ticket_status": ticket.status,
+    }
+
+
+@app.get(
+    "/api/payments/callback/finish",
+    response_class=HTMLResponse,
+    tags=["UC-13 · Midtrans Payment"],
+)
+def midtrans_finish_page(order_id: str = "", transaction_status: str = ""):
+    safe_order = html.escape(order_id)
+    safe_status = html.escape(transaction_status or "processed")
+    return HTMLResponse(
+        f"""<!doctype html>
+<html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0B1A22;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;}}
+.card{{background:#fff;color:#0F1D27;border-radius:20px;padding:28px;max-width:360px;width:100%;text-align:center;}}
+.badge{{display:inline-block;background:#E8F5EC;color:#166534;padding:6px 14px;border-radius:999px;font-weight:700;font-size:12px;margin-bottom:12px;}}
+h2{{margin:0 0 8px;font-size:20px;}}
+p{{margin:0;color:#475569;font-size:13px;line-height:1.5;}}
+</style></head>
+<body><div class="card">
+<div class="badge">MIDTRANS CALLBACK · {safe_status.upper()}</div>
+<h2>Verifying Payment...</h2>
+<p>Order <b>{safe_order}</b> has finished checkout. Returning you to your Nusa Penida digital pass.</p>
+</div></body></html>"""
+    )
+
+
+@app.get(
+    "/api/payments/sandbox-ui/{order_id}",
+    response_class=HTMLResponse,
+    tags=["UC-13 · Midtrans Payment"],
+)
+def midtrans_sandbox_simulator_ui(order_id: str, db: Session = Depends(get_db)):
+    """Interactive Midtrans Snap Sandbox Simulator page used when MIDTRANS_SERVER_KEY is not set."""
+    tx = db.query(PaymentTransaction).filter(PaymentTransaction.order_id == order_id).first()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Payment order not found.")
+    ticket = db.query(Ticket).filter(Ticket.ticket_code == tx.ticket_code).first()
+    lead = html.escape(ticket.lead_visitor if ticket else "Visitor")
+    method = html.escape(tx.payment_method)
+    amount_str = f"Rp {tx.gross_amount:,}"
+    va_num = "8801" + re.sub(r"[^0-9]", "", tx.ticket_code)[-8:].ljust(10, "4")
+
+    return HTMLResponse(
+        f"""<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Midtrans Snap Sandbox</title>
+<style>
+  *{{box-sizing:border-box;font-family:-apple-system,Segoe UI,Roboto,sans-serif;}}
+  body{{margin:0;background:#F7F9FB;color:#0F1D27;}}
+  .top{{background:#0F2D3D;color:#fff;padding:18px 20px;}}
+  .top small{{color:#94B4C1;letter-spacing:.8px;font-size:10px;font-weight:700;text-transform:uppercase;}}
+  .top h1{{margin:4px 0 0;font-size:18px;}}
+  .amt{{font-size:24px;font-weight:800;margin-top:8px;}}
+  .wrap{{padding:18px 18px 28px;max-width:420px;margin:0 auto;}}
+  .notice{{background:#E6F0F4;border:1px solid #CFE0E8;border-radius:14px;padding:12px 14px;font-size:12px;color:#1D5B72;margin-bottom:16px;line-height:1.45;}}
+  .card{{background:#fff;border:1px solid #E2E8F0;border-radius:18px;padding:18px;margin-bottom:16px;}}
+  .row{{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-bottom:1px solid #EEF2F5;}}
+  .row:last-child{{border-bottom:none;}}
+  .muted{{color:#64748B;}}
+  .qr{{width:168px;height:168px;margin:14px auto;background:#fff;border:2px solid #0F2D3D;border-radius:14px;display:flex;align-items:center;justify-content:center;flex-direction:column;font-weight:700;color:#0F2D3D;font-size:12px;}}
+  .va{{background:#F7F9FB;border:1px dashed #CBD5E1;border-radius:12px;padding:12px;text-align:center;font-size:17px;font-weight:800;letter-spacing:1.4px;color:#0F2D3D;margin:10px 0;}}
+  .btn{{display:block;width:100%;border:none;border-radius:25px;padding:14px;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:10px;}}
+  .btn-pay{{background:#166534;color:#fff;}}
+  .btn-cancel{{background:#fff;color:#991B1B;border:1px solid #E2E8F0;}}
+</style>
+</head>
+<body>
+  <div class="top">
+    <small>MIDTRANS SNAP · SANDBOX SIMULATOR</small>
+    <h1>Dinas Pariwisata Klungkung</h1>
+    <div class="amt">{amount_str}</div>
+  </div>
+  <div class="wrap">
+    <div class="notice">
+      <b>Sandbox Simulator Mode:</b> Set <code>MIDTRANS_SERVER_KEY</code> in <code>backend/.env</code> to connect your live Midtrans Sandbox account.
+    </div>
+    <div class="card">
+      <div class="row"><span class="muted">Order ID</span><b>{html.escape(tx.order_id)}</b></div>
+      <div class="row"><span class="muted">Ticket Code</span><b>{html.escape(tx.ticket_code)}</b></div>
+      <div class="row"><span class="muted">Visitor</span><b>{lead}</b></div>
+      <div class="row"><span class="muted">Method</span><b>{method}</b></div>
+      <div class="qr">
+        <div style="font-size:11px;letter-spacing:1.2px;margin-bottom:6px;">QRIS · MIDTRANS</div>
+        <div style="width:110px;height:110px;background:repeating-conic-gradient(#0F1D27 0% 25%,#fff 0% 50%) 50%/22px 22px;border-radius:6px;"></div>
+      </div>
+      <div class="va">VA {va_num}</div>
+    </div>
+    <form method="post" action="/api/payments/sandbox-ui/{html.escape(tx.order_id)}/complete?result=settlement">
+      <button class="btn btn-pay" type="submit">Simulate Successful Payment ({amount_str})</button>
+    </form>
+    <form method="post" action="/api/payments/sandbox-ui/{html.escape(tx.order_id)}/complete?result=cancel">
+      <button class="btn btn-cancel" type="submit">Simulate Cancel / Failed</button>
+    </form>
+  </div>
+</body>
+</html>"""
+    )
+
+
+@app.post(
+    "/api/payments/sandbox-ui/{order_id}/complete",
+    response_class=HTMLResponse,
+    tags=["UC-13 · Midtrans Payment"],
+)
+def complete_sandbox_simulator(
+    order_id: str,
+    result: Literal["settlement", "cancel", "expire"] = Query("settlement"),
+    db: Session = Depends(get_db),
+):
+    tx = db.query(PaymentTransaction).filter(PaymentTransaction.order_id == order_id).first()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Payment order not found.")
+    ticket = db.query(Ticket).filter(Ticket.ticket_code == tx.ticket_code).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+
+    _apply_payment_transition(
+        db=db,
+        tx=tx,
+        ticket=ticket,
+        transaction_status=result,
+        payment_type="qris" if "qris" in tx.payment_method.lower() else "bank_transfer",
+        midtrans_transaction_id=f"sim-tx-{secrets.token_hex(6)}",
+        raw_payload={"order_id": order_id, "transaction_status": result, "simulated": True},
+    )
+    status_code = "200" if result == "settlement" else "202"
+    return HTMLResponse(
+        f"""<!doctype html><html><head>
+<meta http-equiv="refresh" content="0;url=/api/payments/callback/finish?order_id={html.escape(order_id)}&status_code={status_code}&transaction_status={result}">
+</head><body>Redirecting...</body></html>"""
+    )
+
+
+@app.get("/api/tickets/{ticket_code}/receipt.pdf", tags=["UC-13 · Midtrans Payment"])
+def download_ticket_receipt_pdf(ticket_code: str, db: Session = Depends(get_db)):
+    ticket = db.query(Ticket).filter(Ticket.ticket_code == ticket_code).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    _, height = A4
+    y = height - 60
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(50, y, "DINAS PARIWISATA KABUPATEN KLUNGKUNG")
+    y -= 20
+    c.setFont("Helvetica", 11)
+    c.drawString(50, y, "Official Nusa Penida E-Retribution Digital Receipt")
+    y -= 34
+
+    fields = [
+        ("Booking Reference", ticket.ticket_code),
+        ("Visit Date", ticket.visit_date),
+        ("Lead Visitor", f"{ticket.lead_visitor} ({ticket.nationality})"),
+        ("Visitor Category", ticket.category.title()),
+        ("Group Size", f"{ticket.adults} Adult(s), {ticket.children} Child(ren)"),
+        ("Payment Method", ticket.payment_method),
+        ("Total Paid", f"IDR {ticket.total_paid:,}"),
+        ("Status", ticket.status.upper()),
+    ]
+    for label, value in fields:
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(50, y, f"{label}:")
+        c.setFont("Helvetica", 10)
+        c.drawString(190, y, value)
+        y -= 22
+
+    y -= 16
+    c.setFont("Helvetica-Oblique", 9)
+    c.drawString(50, y, "Present your QR digital pass to the port officer upon arrival in Nusa Penida.")
+    c.save()
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{ticket.ticket_code}_receipt.pdf"'},
+    )

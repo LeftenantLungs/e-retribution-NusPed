@@ -113,3 +113,24 @@ class HistoricalVisitRow(Base):
     covid_period: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     upload: Mapped[HistoricalUpload] = relationship(back_populates="rows")
+
+
+class PaymentTransaction(Base):
+    __tablename__ = "payment_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    order_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    ticket_code: Mapped[str] = mapped_column(String(40), index=True, nullable=False)
+    customer_email: Mapped[str] = mapped_column(String(160), nullable=False)
+    gross_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(60), nullable=False)
+    payment_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    midtrans_transaction_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    midtrans_status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
+    snap_token: Mapped[str] = mapped_column(String(160), nullable=False)
+    redirect_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    mode: Mapped[str] = mapped_column(String(20), nullable=False, default="sandbox")
+    raw_notification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+

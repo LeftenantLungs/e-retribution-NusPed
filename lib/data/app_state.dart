@@ -422,8 +422,24 @@ class AppState extends ChangeNotifier {
     final dd = d.day.toString().padLeft(2, '0');
     final seq = (843 + tickets.length).toString().padLeft(4, '0');
     final id = 'NP-$yy$mm$dd-$seq';
+    return recordMidtransPaidTicket(
+      ticketCode: id,
+      totalPaid: booking.grandTotal,
+      paymentMethod: booking.paymentMethod.contains('QRIS')
+          ? 'QRIS · Midtrans'
+          : '${booking.paymentMethod} · Midtrans',
+    );
+  }
+
+  RetributionTicket recordMidtransPaidTicket({
+    required String ticketCode,
+    required int totalPaid,
+    required String paymentMethod,
+  }) {
+    final d = booking.visitDate;
+    final existingIdx = tickets.indexWhere((t) => t.id == ticketCode);
     final ticket = RetributionTicket(
-      id: id,
+      id: ticketCode,
       visitDateLabel: _formatWeekdayShort(d),
       shortDateLabel: _formatDayMonth(d),
       fullDateLabel: _formatFullDate(d),
@@ -432,13 +448,15 @@ class AppState extends ChangeNotifier {
       category: booking.category,
       adults: booking.adults,
       children: booking.children,
-      totalPaid: booking.grandTotal,
-      paymentMethod: booking.paymentMethod.contains('QRIS')
-          ? 'QRIS · Midtrans'
-          : booking.paymentMethod,
+      totalPaid: totalPaid,
+      paymentMethod: paymentMethod,
       status: TicketStatus.valid,
     );
-    tickets.insert(0, ticket);
+    if (existingIdx != -1) {
+      tickets[existingIdx] = ticket;
+    } else {
+      tickets.insert(0, ticket);
+    }
     lastConfirmedTicket = ticket;
     notifyListeners();
     return ticket;
