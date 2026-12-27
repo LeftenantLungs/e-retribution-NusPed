@@ -1,7 +1,7 @@
 import hashlib
 import os
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -110,6 +110,7 @@ class HistoricalVisitRow(Base):
     domestic_visitors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     foreign_visitors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_visitors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    revenue_idr: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     covid_period: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     upload: Mapped[HistoricalUpload] = relationship(back_populates="rows")
