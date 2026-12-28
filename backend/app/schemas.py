@@ -154,6 +154,7 @@ class HistoricalVisitRowOut(BaseModel):
     domestic_visitors: int
     foreign_visitors: int
     total_visitors: int
+    revenue_idr: int
     covid_period: bool
 
     model_config = {"from_attributes": True}
@@ -197,3 +198,31 @@ class PaymentStatusOut(BaseModel):
     paid_at: datetime | None
     ticket: TicketOut
 
+
+# --- UC-19: Visitor Forecasting (Linear Regression Baseline) ---
+class ForecastRequest(BaseModel):
+    horizon_months: Literal[3, 6, 12] = 6
+    use_seasonal_adjustment: bool = True
+
+
+class ForecastPointOut(BaseModel):
+    year_month: str
+    month_label: str
+    predicted_visitors: int
+    predicted_revenue_idr: int
+    season: Literal["low", "mid", "high"]
+
+
+class ForecastResponseOut(BaseModel):
+    model_name: str
+    dataset_used: str
+    data_points: int
+    horizon_months: int
+    intercept: float
+    slope_per_month: float
+    avg_revenue_per_visitor_idr: int
+    mae: float
+    rmse: float
+    mape: float
+    note: str
+    predictions: list[ForecastPointOut]

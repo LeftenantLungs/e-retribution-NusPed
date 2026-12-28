@@ -184,29 +184,49 @@ def seed_database(db: Session) -> None:
 
     if db.query(HistoricalUpload).count() == 0:
         upload = HistoricalUpload(
-            file_name="nusa_penida_visits_2025_sample.csv",
-            row_count=6,
-            date_range="2025-07 to 2025-12",
+            file_name="klungkung_nusa_penida_2025_2026.csv",
+            row_count=24,
+            date_range="2025-01 to 2026-12",
         )
         db.add(upload)
         db.flush()
-        sample_rows = [
-            ("2025-07", 21400, 39800, False),
-            ("2025-08", 22900, 42100, False),
-            ("2025-09", 18500, 31900, False),
-            ("2025-10", 16200, 26100, False),
-            ("2025-11", 12800, 19600, False),
-            ("2025-12", 19400, 28900, False),
+        # Official Klungkung Regency monthly visits & retribution earnings (2025-2026)
+        official_rows = [
+            ("2025-01", 78959, 2001410000),
+            ("2025-02", 63522, 1633095000),
+            ("2025-03", 63258, 1627965000),
+            ("2025-04", 103503, 2647555000),
+            ("2025-05", 114294, 2924450000),
+            ("2025-06", 110378, 2841435000),
+            ("2025-07", 122235, 3181075000),
+            ("2025-08", 131696, 3448540000),
+            ("2025-09", 115594, 3032235000),
+            ("2025-10", 107406, 2802725000),
+            ("2025-11", 72429, 1868865000),
+            ("2025-12", 70636, 1795725000),
+            ("2026-01", 71943, 1826350000),
+            ("2026-02", 72323, 1623510000),
+            ("2026-03", 32849, 810460000),
+            ("2026-04", 88388, 2183000000),
+            ("2026-05", 108371, 2763855000),
+            ("2026-06", 107708, 2744275000),
+            ("2026-07", 128914, 3170290000),
+            ("2026-08", 141734, 3605840000),
+            ("2026-09", 376059, 9413540000),
+            ("2026-10", 356418, 8923510000),
+            ("2026-11", 244005, 6109075000),
+            ("2026-12", 212125, 5569925000),
         ]
-        for ym, dom, for_, cov in sample_rows:
+        for ym, tot, rev in official_rows:
             db.add(
                 HistoricalVisitRow(
                     upload_id=upload.id,
                     year_month=ym,
-                    domestic_visitors=dom,
-                    foreign_visitors=for_,
-                    total_visitors=dom + for_,
-                    covid_period=cov,
+                    domestic_visitors=0,
+                    foreign_visitors=0,
+                    total_visitors=tot,
+                    revenue_idr=rev,
+                    covid_period=False,
                 )
             )
 

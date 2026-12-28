@@ -155,91 +155,96 @@ class AppState extends ChangeNotifier {
 
   final List<HistoricalUploadRecord> uploadedDatasets = [
     const HistoricalUploadRecord(
-      fileName: 'nusa_penida_visits_2019_2026.csv',
-      uploadedAt: '18 Dec 2026 · 14:20 WITA',
-      rowCount: 84,
-      dateRange: 'Jan 2019 – Dec 2025 (COVID break handled)',
+      fileName: 'klungkung_nusa_penida_2025_2026.csv',
+      uploadedAt: '27 Dec 2026 · Official Klungkung Data',
+      rowCount: 24,
+      dateRange: 'Jan 2025 – Dec 2026 (3.09M visits · Rp 78.5B)',
     ),
   ];
 
   int forecastHorizonMonths = 6;
+  bool forecastUseSeasonal = true;
   bool forecastFreshlyRun = false;
-  double forecastMae = 2140;
-  double forecastRmse = 2890;
-  double forecastMape = 11.4;
+  double forecastMae = 47372;
+  double forecastRmse = 51491;
+  double forecastMape = 45.7;
+  int avgRevenuePerVisitorIdr = 25380;
 
+  /// Exact 2027 projections from OLS Linear Regression on official 2025-2026 data:
+  /// - predictedVisitors = Seasonal Linear Regression (OLS trend + monthly index)
+  /// - baselineVisitors  = Pure OLS Linear Regression (y = 37,768.1 + 7,294.4 * t)
   final List<ForecastPoint> forecastSeries = [
     const ForecastPoint(
       month: 'Jan',
-      predictedVisitors: 31200,
-      baselineVisitors: 29500,
+      predictedVisitors: 241576,
+      baselineVisitors: 220127,
       season: SeasonLevel.low,
     ),
     const ForecastPoint(
       month: 'Feb',
-      predictedVisitors: 28600,
-      baselineVisitors: 27100,
+      predictedVisitors: 188182,
+      baselineVisitors: 227422,
       season: SeasonLevel.low,
     ),
     const ForecastPoint(
       month: 'Mar',
-      predictedVisitors: 34800,
-      baselineVisitors: 33200,
-      season: SeasonLevel.mid,
+      predictedVisitors: 144087,
+      baselineVisitors: 234716,
+      season: SeasonLevel.low,
     ),
     const ForecastPoint(
       month: 'Apr',
-      predictedVisitors: 41500,
-      baselineVisitors: 39000,
+      predictedVisitors: 245159,
+      baselineVisitors: 242011,
       season: SeasonLevel.mid,
     ),
     const ForecastPoint(
       month: 'May',
-      predictedVisitors: 46900,
-      baselineVisitors: 44100,
+      predictedVisitors: 263418,
+      baselineVisitors: 249305,
       season: SeasonLevel.mid,
     ),
     const ForecastPoint(
       month: 'Jun',
-      predictedVisitors: 54200,
-      baselineVisitors: 50400,
-      season: SeasonLevel.high,
+      predictedVisitors: 244302,
+      baselineVisitors: 256599,
+      season: SeasonLevel.mid,
     ),
     const ForecastPoint(
       month: 'Jul',
-      predictedVisitors: 63800,
-      baselineVisitors: 58900,
+      predictedVisitors: 265912,
+      baselineVisitors: 263894,
       season: SeasonLevel.high,
     ),
     const ForecastPoint(
       month: 'Aug',
-      predictedVisitors: 67400,
-      baselineVisitors: 62100,
+      predictedVisitors: 277772,
+      baselineVisitors: 271188,
       season: SeasonLevel.high,
     ),
     const ForecastPoint(
       month: 'Sep',
-      predictedVisitors: 52100,
-      baselineVisitors: 49500,
+      predictedVisitors: 411143,
+      baselineVisitors: 278482,
       season: SeasonLevel.high,
     ),
     const ForecastPoint(
       month: 'Oct',
-      predictedVisitors: 43200,
-      baselineVisitors: 41000,
-      season: SeasonLevel.mid,
+      predictedVisitors: 378296,
+      baselineVisitors: 285777,
+      season: SeasonLevel.high,
     ),
     const ForecastPoint(
       month: 'Nov',
-      predictedVisitors: 33400,
-      baselineVisitors: 31800,
-      season: SeasonLevel.low,
+      predictedVisitors: 252409,
+      baselineVisitors: 293071,
+      season: SeasonLevel.mid,
     ),
     const ForecastPoint(
       month: 'Dec',
-      predictedVisitors: 49600,
-      baselineVisitors: 46800,
-      season: SeasonLevel.high,
+      predictedVisitors: 224143,
+      baselineVisitors: 300366,
+      season: SeasonLevel.low,
     ),
   ];
 
@@ -320,24 +325,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void runSarimaForecast(int horizonMonths) {
+  void runLinearForecast(int horizonMonths, {bool seasonal = true}) {
     forecastHorizonMonths = horizonMonths;
+    forecastUseSeasonal = seasonal;
     forecastFreshlyRun = true;
-    forecastMae = horizonMonths == 3
-        ? 1890
-        : horizonMonths == 6
-            ? 2140
-            : 2560;
-    forecastRmse = horizonMonths == 3
-        ? 2410
-        : horizonMonths == 6
-            ? 2890
-            : 3420;
-    forecastMape = horizonMonths == 3
-        ? 9.8
-        : horizonMonths == 6
-            ? 11.4
-            : 13.2;
+    forecastMae = seasonal ? 47372 : 51419;
+    forecastRmse = seasonal ? 51491 : 67620;
+    forecastMape = seasonal ? 45.7 : 52.2;
     notifyListeners();
   }
 
