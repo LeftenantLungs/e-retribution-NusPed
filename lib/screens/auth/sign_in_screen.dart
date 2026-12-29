@@ -31,12 +31,20 @@ class _SignInScreenState extends State<SignInScreen> {
 
   void _handleSignIn() {
     final email = _emailController.text.trim().toLowerCase();
-    // UC-01 shared entry point auto-routing:
-    // Admins route straight to Admin Executive Summary.
+    // FYP1 Scope: Admin Portal is reserved for FYP2 (BIT305) and kept inaccessible.
     if (email.contains('admin')) {
-      context.go('/admin/summary');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.marineSlate,
+          content: Text(
+            'Admin Portal is reserved for FYP2 (BIT305).',
+            style: AppText.body(12.5, color: AppColors.white),
+          ),
+        ),
+      );
       return;
     }
+    // UC-01 shared entry point auto-routing:
     // Field Officers (e.g. wayan@klungkungkab.go.id / officer) route straight to Scanner.
     if (email.contains('officer') ||
         email.contains('wayan') ||
@@ -120,7 +128,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                     ),
                                     const SizedBox(height: 10),
                                     Text(
-                                      'Sign in to book island passes, scan tickets,\nor manage official tourism retribution.',
+                                      'Sign in to book island passes or validate\nofficial Nusa Penida tourism tickets.',
                                       style: AppText.body(
                                         13,
                                         color: AppColors.heroSub,
@@ -158,7 +166,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Tourist, Field Officer & Admin shared entry point',
+                                  'Tourist & Field Officer shared entry point',
                                   style: AppText.body(
                                     12,
                                     color: AppColors.textMuted,
@@ -170,7 +178,6 @@ class _SignInScreenState extends State<SignInScreen> {
                                     for (final entry in const [
                                       ('Tourist', 'alex.morgan@email.com'),
                                       ('Officer', 'wayan@klungkungkab.go.id'),
-                                      ('Admin', 'admin@klungkungkab.go.id'),
                                     ]) ...[
                                       Expanded(
                                         child: GestureDetector(
@@ -210,7 +217,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                           ),
                                         ),
                                       ),
-                                      if (entry.$1 != 'Admin')
+                                      if (entry.$1 != 'Officer')
                                         const SizedBox(width: 8),
                                     ],
                                   ],
