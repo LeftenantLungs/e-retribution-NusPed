@@ -5,6 +5,7 @@ from .models import (
     HistoricalUpload,
     HistoricalVisitRow,
     RetributionRate,
+    ScanLog,
     Ticket,
     User,
     hash_password,
@@ -179,6 +180,34 @@ def seed_database(db: Session) -> None:
                 payment_method="Credit / Debit Card",
                 status="refunded",
                 note="Refund processed via Dinas Pariwisata",
+            ),
+        ])
+
+    if db.query(ScanLog).count() == 0:
+        db.add_all([
+            ScanLog(
+                ticket_code="NP-261112-0318",
+                visitor_name="Alex Morgan",
+                category="Foreign",
+                group_size="2 Adults, 1 Child",
+                visitor_count=3,
+                officer_name="Officer Wayan",
+                checkpoint="Banjar Nyuh Port",
+                method="qr_camera",
+                status="valid",
+                note="Checked in at Banjar Nyuh Port · Officer Wayan",
+            ),
+            ScanLog(
+                ticket_code="NP-261108-0221",
+                visitor_name="Sofia Tan",
+                category="Domestic",
+                group_size="2 Adults",
+                visitor_count=2,
+                officer_name="Officer Wayan",
+                checkpoint="Banjar Nyuh Port",
+                method="qr_camera",
+                status="valid",
+                note="Checked in at Banjar Nyuh Port · Officer Wayan",
             ),
         ])
 

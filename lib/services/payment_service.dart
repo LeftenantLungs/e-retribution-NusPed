@@ -108,8 +108,27 @@ class PaymentService {
   static final PaymentService instance = PaymentService._();
 
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+  String? _overrideBaseUrl;
+
+  void setBaseUrlOverride(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      _overrideBaseUrl = null;
+      return;
+    }
+    final withScheme =
+        trimmed.startsWith('http://') || trimmed.startsWith('https://')
+            ? trimmed
+            : 'http://$trimmed';
+    _overrideBaseUrl = withScheme.endsWith('/')
+        ? withScheme.substring(0, withScheme.length - 1)
+        : withScheme;
+  }
 
   String get baseUrl {
+    if (_overrideBaseUrl != null && _overrideBaseUrl!.isNotEmpty) {
+      return _overrideBaseUrl!;
+    }
     if (_envBaseUrl.isNotEmpty) {
       return _envBaseUrl.endsWith('/')
           ? _envBaseUrl.substring(0, _envBaseUrl.length - 1)

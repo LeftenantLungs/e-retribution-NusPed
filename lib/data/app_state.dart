@@ -26,21 +26,8 @@ class AppState extends ChangeNotifier {
   );
 
   // Active & past tickets (Screens 10 & 11)
+  // Active passes start empty until the tourist completes a booking (UC-05–UC-07).
   final List<RetributionTicket> tickets = [
-    const RetributionTicket(
-      id: 'NP-261124-0842',
-      visitDateLabel: 'Tue, 24 Nov 2026',
-      shortDateLabel: '24 Nov',
-      fullDateLabel: 'Tue, 24 November 2026',
-      leadVisitor: 'Alex Morgan',
-      nationality: 'Australia',
-      category: VisitorCategory.foreign,
-      adults: 2,
-      children: 1,
-      totalPaid: 67000,
-      paymentMethod: 'QRIS · Midtrans',
-      status: TicketStatus.valid,
-    ),
     const RetributionTicket(
       id: 'NP-261112-0318',
       visitDateLabel: '12 Nov 2026',
@@ -54,7 +41,7 @@ class AppState extends ChangeNotifier {
       totalPaid: 67000,
       paymentMethod: 'QRIS',
       status: TicketStatus.used,
-      checkedInAt: 'Toya Pakeh · 09:41 WITA',
+      checkedInAt: 'Banjar Nyuh Port · 09:41 WITA',
       verifiedBy: 'Officer Wayan',
     ),
     const RetributionTicket(
@@ -70,7 +57,7 @@ class AppState extends ChangeNotifier {
       totalPaid: 32000,
       paymentMethod: 'Virtual Account',
       status: TicketStatus.used,
-      checkedInAt: 'Toya Pakeh · 08:25 WITA',
+      checkedInAt: 'Banjar Nyuh Port · 08:25 WITA',
       verifiedBy: 'Officer Wayan',
     ),
     const RetributionTicket(
@@ -91,8 +78,8 @@ class AppState extends ChangeNotifier {
     ),
   ];
 
-  // Field Officer state (Screens 13–18)
-  int officerCheckedInCount = 128;
+  // Field Officer state (synced from FastAPI on startup)
+  int officerCheckedInCount = 0;
   int officerUsedCount = 6;
   int officerInvalidCount = 2;
 
@@ -552,6 +539,87 @@ class AppState extends ChangeNotifier {
       groupSize: 'Hold visitor at checkpoint',
       timestampLabel: 'Toya Pakeh Harbor',
     );
+  }
+
+  /// Mirror a live FastAPI QR validation outcome into local AppState so
+  /// Tourist Tickets and Officer Activity tabs stay in sync immediately.
+  void syncServerValidationResult({
+    required String ticketCode,
+    required ScanStatus status,
+    required String visitorName,
+    required String categoryLabel,
+    required String groupSizeLabel,
+    required String timeWita,
+    int visitorCount = 1,
+  }) {
+    if (status == ScanStatus.valid) {
+      officerCheckedInCount += visitorCount > 0 ? visitorCount : 1;
+      for (var i = 0; i < tickets.length; i++) {
+        if (tickets[i].id.toUpperCase() == ticketCode.toUpperCase()) {
+          tickets[i] = tickets[i].copyWith(
+            status: TicketStatus.used,
+            checkedInAt: '$timeWita WITA',
+            verifiedBy: 'Officer Wayan',
+          );
+          break;
+        }
+      }
+    } else if (status == ScanStatus.used) {
+      officerUsedCount += 1;
+    } else {
+      officerInvalidCount += 1;
+    }
+
+    scanLogs.insert(
+      0,
+      ScanLogEntry(
+        visitorName: visitorName,
+        ticketId: ticketCode,
+        subtitle: '$ticketCode · $groupSizeLabel',
+        timeWita: timeWita,
+        status: status,
+        categoryLabel: categoryLabel,
+        groupSizeLabel: groupSizeLabel,
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Sync live shift KPIs and logs fetched from GET /api/officer/scan-logs.
+  void applyServerScanSummary({
+    required int checkedInCount,
+    required int alreadyUsedCount,
+    required int invalidCount,
+    required List<ScanLogEntry> logs,
+  }) {
+    officerCheckedInCount = checkedInCount;
+    officerUsedCount = alreadyUsedCount;
+    officerInvalidCount = invalidCount;
+    scanLogs
+      ..clear()
+      ..addAll(logs);
+    notifyListeners();
+  }
+
+  /// Sync a single ticket's live status from GET /api/tickets/{ticket_code}.
+  void applyServerTicketStatus({
+    required String ticketCode,
+    required TicketStatus status,
+    String? note,
+  }) {
+    for (var i = 0; i < tickets.length; i++) {
+      if (tickets[i].id.toUpperCase() == ticketCode.toUpperCase()) {
+        if (tickets[i].status != status) {
+          tickets[i] = tickets[i].copyWith(
+            status: status,
+            checkedInAt: status == TicketStatus.used ? (note ?? 'Checked in') : null,
+            verifiedBy: status == TicketStatus.used ? 'Officer Wayan' : null,
+          );
+          notifyListeners();
+        }
+        break;
+      }
+    }
   }
 
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

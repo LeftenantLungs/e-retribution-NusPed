@@ -342,18 +342,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           Expanded(
-                            flex: 5,
-                            child: Text(
-                              'VISITOR',
-                              style: AppText.body(
-                                10,
-                                color: AppColors.textMuted,
-                                weight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 4,
                             child: Text(
                               'ADULT (12+)',
                               style: AppText.body(
@@ -364,7 +352,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           Expanded(
-                            flex: 4,
                             child: Text(
                               'CHILD (2–11)',
                               style: AppText.body(
@@ -381,13 +368,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Divider(height: 1, color: AppColors.border),
                       ),
                       const _RateRow(
-                        label: 'Domestic',
-                        adult: 'Rp 15,000',
-                        childPrice: 'Rp 10,000',
-                      ),
-                      const SizedBox(height: 10),
-                      const _RateRow(
-                        label: 'Foreign',
                         adult: 'Rp 25,000',
                         childPrice: 'Rp 15,000',
                       ),
@@ -498,12 +478,10 @@ class _CircleHeroBtn extends StatelessWidget {
 
 class _RateRow extends StatelessWidget {
   const _RateRow({
-    required this.label,
     required this.adult,
     required this.childPrice,
   });
 
-  final String label;
   final String adult;
   final String childPrice;
 
@@ -512,33 +490,20 @@ class _RateRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          flex: 5,
-          child: Text(
-            label,
-            style: AppText.body(
-              13,
-              color: AppColors.textPrimary,
-              weight: FontWeight.w600,
-            ),
-          ),
-        ),
-        Expanded(
-          flex: 4,
           child: Text(
             adult,
             style: AppText.display(
-              13,
+              14,
               color: AppColors.marineSlate,
               weight: FontWeight.w700,
             ),
           ),
         ),
         Expanded(
-          flex: 4,
           child: Text(
             childPrice,
             style: AppText.display(
-              13,
+              14,
               color: AppColors.textSecondary,
               weight: FontWeight.w600,
             ),

@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../app/theme.dart';
 import '../../components/app_icon.dart';
 import '../../components/primary_button.dart';
 import '../../data/app_state.dart';
 import '../../data/tickets.dart';
+import '../../services/qr_validation_service.dart';
 
 /// Screens 10 (My Digital Ticket — UC-08) & 11 (Transaction History — UC-09).
 class TicketsScreen extends StatefulWidget {
@@ -19,7 +21,24 @@ class TicketsScreen extends StatefulWidget {
 
 class _TicketsScreenState extends State<TicketsScreen> {
   int _tabIndex = 0; // 0 = Active (Screen 10), 1 = History (Screen 11)
+  int _activeTicketIndex = 0;
   String _expandedHistoryId = 'NP-261112-0318';
+
+  @override
+  void initState() {
+    super.initState();
+    _syncActiveTickets();
+  }
+
+  Future<void> _syncActiveTickets() async {
+    for (final t in List<RetributionTicket>.from(AppState.instance.activeTickets)) {
+      QrValidationService.instance.syncTicketStatus(t.id);
+      final exists = await QrValidationService.instance.hasOfflinePass(t.id);
+      if (exists && !t.savedOffline) {
+        AppState.instance.toggleOfflineSaved(t.id);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,12 +177,55 @@ class _TicketsScreenState extends State<TicketsScreen> {
       );
     }
 
-    final ticket = active.first;
+    final safeIdx = _activeTicketIndex.clamp(0, active.length - 1);
+    final ticket = active[safeIdx];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(Sp.xl, 4, Sp.xl, Sp.xl),
       child: Column(
         children: [
+          if (active.length > 1) ...[
+            SizedBox(
+              height: 34,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: active.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (ctx, i) {
+                  final selected = i == safeIdx;
+                  return GestureDetector(
+                    onTap: () => setState(() => _activeTicketIndex = i),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.white
+                            : AppColors.harborSlate,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.white
+                              : AppColors.harborBorder,
+                        ),
+                      ),
+                      child: Text(
+                        active[i].id,
+                        style: AppText.body(
+                          11,
+                          color: selected
+                              ? AppColors.inkAbyss
+                              : AppColors.heroTint,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           // Perforated Boarding Pass Card
           Container(
             decoration: BoxDecoration(
@@ -301,18 +363,37 @@ class _TicketsScreenState extends State<TicketsScreen> {
                     ),
                   ),
 
-                  // QR Code Matrix with Exact Figma Corner Scan Brackets
+                  // Real Scannable QR Code Matrix (EC Level H) with Figma Corner Scan Brackets
                   Center(
                     child: SizedBox(
-                      width: 188,
-                      height: 188,
+                      width: 196,
+                      height: 196,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
                           SvgPicture.string(_kScanBracketsSvg,
-                              width: 188, height: 188),
-                          SvgPicture.string(_kQrMatrixSvg,
-                              width: 148, height: 148),
+                              width: 196, height: 196),
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.white,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: QrImageView(
+                              data: ticket.id,
+                              version: QrVersions.auto,
+                              size: 146,
+                              errorCorrectionLevel: QrErrorCorrectLevel.H,
+                              eyeStyle: const QrEyeStyle(
+                                eyeShape: QrEyeShape.square,
+                                color: AppColors.inkAbyss,
+                              ),
+                              dataModuleStyle: const QrDataModuleStyle(
+                                dataModuleShape: QrDataModuleShape.square,
+                                color: AppColors.inkAbyss,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -376,13 +457,20 @@ class _TicketsScreenState extends State<TicketsScreen> {
             foregroundColor:
                 ticket.savedOffline ? AppColors.valid : AppColors.marineSlate,
             borderColor: null,
-            onPressed: () {
+            onPressed: () async {
+              final willSave = !ticket.savedOffline;
               state.toggleOfflineSaved(ticket.id);
+              if (willSave) {
+                await QrValidationService.instance.saveOfflinePass(ticket);
+              } else {
+                await QrValidationService.instance.removeOfflinePass(ticket.id);
+              }
+              if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    !ticket.savedOffline
-                        ? 'Pass ${ticket.id} saved for offline port access.'
+                    willSave
+                        ? 'Pass ${ticket.id} saved locally for offline port access.'
                         : 'Removed offline copy of ${ticket.id}.',
                   ),
                 ),
@@ -705,16 +793,3 @@ const String _kScanBracketsSvg = '''
 </svg>
 ''';
 
-const String _kQrMatrixSvg = '''
-<svg width="148" height="148" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect x="0" y="0" width="7" height="7" rx="1" fill="#0F1D27"/><rect x="1.2" y="1.2" width="4.6" height="4.6" rx="0.4" fill="#FFFFFF"/><rect x="2.2" y="2.2" width="2.6" height="2.6" rx="0.3" fill="#0F1D27"/>
-  <rect x="14" y="0" width="7" height="7" rx="1" fill="#0F1D27"/><rect x="15.2" y="1.2" width="4.6" height="4.6" rx="0.4" fill="#FFFFFF"/><rect x="16.2" y="2.2" width="2.6" height="2.6" rx="0.3" fill="#0F1D27"/>
-  <rect x="0" y="14" width="7" height="7" rx="1" fill="#0F1D27"/><rect x="1.2" y="15.2" width="4.6" height="4.6" rx="0.4" fill="#FFFFFF"/><rect x="2.2" y="16.2" width="2.6" height="2.6" rx="0.3" fill="#0F1D27"/>
-  <rect x="9" y="1" width="2" height="2" fill="#0F1D27"/><rect x="11" y="3" width="2" height="2" fill="#0F1D27"/><rect x="8" y="5" width="3" height="2" fill="#0F1D27"/>
-  <rect x="1" y="9" width="2" height="2" fill="#0F1D27"/><rect x="4" y="8" width="2" height="3" fill="#0F1D27"/><rect x="7" y="9" width="3" height="2" fill="#0F1D27"/>
-  <rect x="11" y="8" width="2" height="4" fill="#0F1D27"/><rect x="14" y="9" width="2" height="2" fill="#0F1D27"/><rect x="17" y="8" width="3" height="2" fill="#0F1D27"/>
-  <rect x="15" y="12" width="2" height="2" fill="#0F1D27"/><rect x="18" y="11" width="2" height="3" fill="#0F1D27"/><rect x="9" y="12" width="2" height="3" fill="#0F1D27"/>
-  <rect x="12" y="14" width="3" height="2" fill="#0F1D27"/><rect x="9" y="17" width="2" height="3" fill="#0F1D27"/><rect x="12" y="18" width="2" height="2" fill="#0F1D27"/>
-  <rect x="15" y="16" width="3" height="2" fill="#0F1D27"/><rect x="18" y="18" width="2" height="2" fill="#0F1D27"/><rect x="16" y="19" width="2" height="2" fill="#0F1D27"/>
-</svg>
-''';

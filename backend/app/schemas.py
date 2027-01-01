@@ -226,3 +226,51 @@ class ForecastResponseOut(BaseModel):
     mape: float
     note: str
     predictions: list[ForecastPointOut]
+
+
+# --- UC-12, UC-13, UC-14, UC-15, UC-16: Officer QR Validation & Scan Logs ---
+class QrValidateRequest(BaseModel):
+    ticket_code: str = Field(min_length=1, max_length=120)
+    method: Literal["qr_camera", "manual_id"] = "qr_camera"
+    officer_name: str = Field(default="Officer Wayan", max_length=120)
+    checkpoint: str = Field(default="Banjar Nyuh Port", max_length=120)
+
+
+class ScanLogOut(BaseModel):
+    id: int
+    ticket_code: str
+    visitor_name: str
+    category: str
+    group_size: str
+    visitor_count: int
+    officer_name: str
+    checkpoint: str
+    method: str
+    status: Literal["valid", "used", "invalid"]
+    time_wita: str
+    note: str | None = None
+    scanned_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class QrValidateResponse(BaseModel):
+    status: Literal["valid", "used", "invalid"]
+    ticket_code: str
+    visitor_label: str
+    group_size: str
+    visitor_count: int
+    timestamp_label: str
+    message: str
+    checkpoint: str
+    method: str
+    log: ScanLogOut
+
+
+class OfficerScanLogsOut(BaseModel):
+    checked_in_count: int
+    already_used_count: int
+    invalid_count: int
+    total_scans: int
+    logs: list[ScanLogOut]
+

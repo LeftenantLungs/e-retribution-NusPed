@@ -6,7 +6,7 @@ import math
 import re
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
@@ -31,6 +31,7 @@ from .models import (
     HistoricalVisitRow,
     PaymentTransaction,
     RetributionRate,
+    ScanLog,
     Ticket,
     User,
     hash_password,
@@ -48,12 +49,16 @@ from .schemas import (
     HistoricalVisitRowOut,
     LoginRequest,
     LoginResponse,
+    OfficerScanLogsOut,
     PaymentCreateRequest,
     PaymentSessionOut,
     PaymentStatusOut,
+    QrValidateRequest,
+    QrValidateResponse,
     RefundRequest,
     RetributionRateOut,
     RetributionRateUpdate,
+    ScanLogOut,
     TicketOut,
     UserCreate,
     UserOut,
@@ -1011,3 +1016,269 @@ def run_linear_regression_forecast(payload: ForecastRequest, db: Session = Depen
         ),
         predictions=predictions,
     )
+
+
+# ---------------------------------------------------------------------------
+# UC-09, UC-12, UC-13, UC-14, UC-15, UC-16 · Server-Side QR Validation & Logs
+# ---------------------------------------------------------------------------
+_WITA = timezone(timedelta(hours=8))
+
+
+def _format_wita_hhmm(dt: datetime | None) -> str:
+    if dt is None:
+        return datetime.now(_WITA).strftime("%H:%M")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(_WITA).strftime("%H:%M")
+
+
+def _format_group_size(adults: int, children: int) -> str:
+    parts = [f"{adults} Adult{'s' if adults != 1 else ''}"]
+    if children > 0:
+        parts.append(f"{children} Child{'ren' if children != 1 else ''}")
+    return ", ".join(parts)
+
+
+def _extract_ticket_code(raw: str) -> str:
+    """Extract clean NP-YYMMDD-XXXX code from raw QR payload or manual entry."""
+    cleaned = raw.strip().upper()
+    if cleaned.startswith("NP-QR:"):
+        cleaned = cleaned[len("NP-QR:"):].strip()
+    m = re.search(r"NP-\d{6}-[A-Z0-9]{4,8}", cleaned)
+    return m.group(0) if m else cleaned
+
+
+def _to_scan_log_out(row: ScanLog) -> ScanLogOut:
+    return ScanLogOut(
+        id=row.id,
+        ticket_code=row.ticket_code,
+        visitor_name=row.visitor_name,
+        category=row.category,
+        group_size=row.group_size,
+        visitor_count=row.visitor_count,
+        officer_name=row.officer_name,
+        checkpoint=row.checkpoint,
+        method=row.method,
+        status=row.status,  # type: ignore[arg-type]
+        time_wita=_format_wita_hhmm(row.scanned_at),
+        note=row.note,
+        scanned_at=row.scanned_at,
+    )
+
+
+@app.get(
+    "/api/tickets/{ticket_code}",
+    response_model=TicketOut,
+    tags=["UC-09 · Digital QR Ticket"],
+)
+def get_ticket_detail(ticket_code: str, db: Session = Depends(get_db)):
+    code = _extract_ticket_code(ticket_code)
+    ticket = db.query(Ticket).filter(Ticket.ticket_code == code).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+    return ticket
+
+
+@app.post(
+    "/api/officer/validate",
+    response_model=QrValidateResponse,
+    tags=["UC-12–16 · Officer QR Validation"],
+)
+def validate_officer_ticket(payload: QrValidateRequest, db: Session = Depends(get_db)):
+    """Atomic single-use QR / Manual Ticket ID validation & anti-duplicate check (UC-14)."""
+    code = _extract_ticket_code(payload.ticket_code)
+    if not code:
+        raise HTTPException(status_code=400, detail="Ticket code cannot be empty.")
+    now_utc = datetime.now(timezone.utc)
+    now_wita_str = now_utc.astimezone(_WITA).strftime("%H:%M WITA")
+
+    ticket = db.query(Ticket).filter(Ticket.ticket_code == code).first()
+
+    # Case 1: Not found or Refunded -> INVALID
+    if not ticket or ticket.status == "refunded":
+        reason = "Ticket refunded — entry denied" if ticket else "No matching booking found"
+        log = ScanLog(
+            ticket_code=code,
+            visitor_name="Refunded Pass" if ticket else "Not in system",
+            category="—",
+            group_size="Entry denied",
+            visitor_count=0,
+            officer_name=payload.officer_name,
+            checkpoint=payload.checkpoint,
+            method=payload.method,
+            status="invalid",
+            note=f"{reason} · {payload.checkpoint} ({now_wita_str})",
+            scanned_at=now_utc,
+        )
+        db.add(log)
+        db.commit()
+        db.refresh(log)
+        return QrValidateResponse(
+            status="invalid",
+            ticket_code=code,
+            visitor_label=log.visitor_name,
+            group_size="Entry denied",
+            visitor_count=0,
+            timestamp_label=f"{payload.checkpoint} · {now_wita_str}",
+            message=reason,
+            checkpoint=payload.checkpoint,
+            method=payload.method,
+            log=_to_scan_log_out(log),
+        )
+
+    cat_label = "Domestic" if ticket.category == "domestic" else "Foreign"
+    group_str = _format_group_size(ticket.adults, ticket.children)
+    v_count = ticket.adults + ticket.children
+    visitor_label = f"{ticket.lead_visitor} ({cat_label})"
+
+    # Case 2: Already Used -> DUPLICATE REJECTED
+    if ticket.status == "used":
+        first_note = ticket.note or f"Previously scanned at {payload.checkpoint}"
+        log = ScanLog(
+            ticket_code=ticket.ticket_code,
+            visitor_name=ticket.lead_visitor,
+            category=cat_label,
+            group_size=group_str,
+            visitor_count=v_count,
+            officer_name=payload.officer_name,
+            checkpoint=payload.checkpoint,
+            method=payload.method,
+            status="used",
+            note=f"Duplicate scan blocked ({now_wita_str}) · {first_note}",
+            scanned_at=now_utc,
+        )
+        db.add(log)
+        db.commit()
+        db.refresh(log)
+        return QrValidateResponse(
+            status="used",
+            ticket_code=ticket.ticket_code,
+            visitor_label=visitor_label,
+            group_size=group_str,
+            visitor_count=v_count,
+            timestamp_label=first_note,
+            message="Duplicate scan detected. This single-use pass has already been checked in.",
+            checkpoint=payload.checkpoint,
+            method=payload.method,
+            log=_to_scan_log_out(log),
+        )
+
+    # Case 3: Pending payment -> INVALID / Unpaid
+    if ticket.status != "valid":
+        log = ScanLog(
+            ticket_code=ticket.ticket_code,
+            visitor_name=ticket.lead_visitor,
+            category=cat_label,
+            group_size="Payment pending",
+            visitor_count=0,
+            officer_name=payload.officer_name,
+            checkpoint=payload.checkpoint,
+            method=payload.method,
+            status="invalid",
+            note=f"Ticket status is '{ticket.status}' — not paid",
+            scanned_at=now_utc,
+        )
+        db.add(log)
+        db.commit()
+        db.refresh(log)
+        return QrValidateResponse(
+            status="invalid",
+            ticket_code=ticket.ticket_code,
+            visitor_label=f"Status: {ticket.status}",
+            group_size="Entry denied",
+            visitor_count=0,
+            timestamp_label=f"{payload.checkpoint} · {now_wita_str}",
+            message=f"Ticket is not active (status: {ticket.status}).",
+            checkpoint=payload.checkpoint,
+            method=payload.method,
+            log=_to_scan_log_out(log),
+        )
+
+    # Case 4: VALID -> Atomically mark USED & record check-in log
+    checkin_note = f"Checked in at {payload.checkpoint} · {payload.officer_name} ({now_wita_str})"
+    ticket.status = "used"
+    ticket.note = checkin_note
+    ticket.updated_at = now_utc
+
+    log = ScanLog(
+        ticket_code=ticket.ticket_code,
+        visitor_name=ticket.lead_visitor,
+        category=cat_label,
+        group_size=group_str,
+        visitor_count=v_count,
+        officer_name=payload.officer_name,
+        checkpoint=payload.checkpoint,
+        method=payload.method,
+        status="valid",
+        note=checkin_note,
+        scanned_at=now_utc,
+    )
+    db.add(log)
+    db.commit()
+    db.refresh(log)
+
+    return QrValidateResponse(
+        status="valid",
+        ticket_code=ticket.ticket_code,
+        visitor_label=visitor_label,
+        group_size=group_str,
+        visitor_count=v_count,
+        timestamp_label=f"{now_wita_str} · {payload.checkpoint}",
+        message=f"{v_count} visitor{'s' if v_count != 1 else ''} successfully checked in.",
+        checkpoint=payload.checkpoint,
+        method=payload.method,
+        log=_to_scan_log_out(log),
+    )
+
+
+@app.get(
+    "/api/officer/scan-logs",
+    response_model=OfficerScanLogsOut,
+    tags=["UC-12–16 · Officer QR Validation"],
+)
+def list_officer_scan_logs(
+    status: Literal["all", "valid", "used", "invalid"] = Query(default="all"),
+    q: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    """Return shift KPI counters and chronological checkpoint scan records (UC-15, UC-16)."""
+    all_logs = db.query(ScanLog).order_by(ScanLog.id.desc()).all()
+    checked_in_count = sum(row.visitor_count for row in all_logs if row.status == "valid")
+    already_used_count = sum(1 for row in all_logs if row.status == "used")
+    invalid_count = sum(1 for row in all_logs if row.status == "invalid")
+
+    filtered = all_logs
+    if status != "all":
+        filtered = [r for r in filtered if r.status == status]
+    needle = q.strip().lower()
+    if needle:
+        filtered = [
+            r for r in filtered
+            if needle in r.ticket_code.lower() or needle in r.visitor_name.lower()
+        ]
+
+    return OfficerScanLogsOut(
+        checked_in_count=checked_in_count,
+        already_used_count=already_used_count,
+        invalid_count=invalid_count,
+        total_scans=len(all_logs),
+        logs=[_to_scan_log_out(r) for r in filtered],
+    )
+
+
+@app.delete(
+    "/api/officer/scan-logs",
+    tags=["UC-12–16 · Officer QR Validation"],
+)
+def reset_officer_scan_logs(db: Session = Depends(get_db)):
+    """Clear daily checkpoint scan logs and reset shift visitor counters to 0."""
+    deleted = db.query(ScanLog).delete()
+    db.commit()
+    return {
+        "status": "reset",
+        "deleted_logs": deleted,
+        "checked_in_count": 0,
+        "already_used_count": 0,
+        "invalid_count": 0,
+    }
+

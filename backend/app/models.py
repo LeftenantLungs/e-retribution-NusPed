@@ -135,3 +135,23 @@ class PaymentTransaction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+
+class ScanLog(Base):
+    """UC-14, UC-15, UC-16: Server-side checkpoint QR/manual verification log."""
+
+    __tablename__ = "scan_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    ticket_code: Mapped[str] = mapped_column(String(40), index=True, nullable=False)
+    visitor_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    category: Mapped[str] = mapped_column(String(30), nullable=False, default="Foreign")
+    group_size: Mapped[str] = mapped_column(String(60), nullable=False, default="1 Adult")
+    visitor_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    officer_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Officer Wayan")
+    checkpoint: Mapped[str] = mapped_column(String(120), nullable=False, default="Banjar Nyuh Port")
+    method: Mapped[str] = mapped_column(String(20), nullable=False, default="qr_camera")  # qr_camera | manual_id
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="valid")  # valid | used | invalid
+    note: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
